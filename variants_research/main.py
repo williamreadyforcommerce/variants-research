@@ -9,9 +9,10 @@ from pathlib import Path
 
 from .catalog import digest, local_sample, sample
 from .codex import Codex, CodexUnavailable
-from .exports.audit import decide, review_case
+from .exports.audit import clarify_export, decide, review_case
 from .exports.families import export_family
 from .exports.pilot import prepare_pilot, run_pilot
+from .exports.summary import summary_lines
 from .exports.workflow import prepare, workflow
 from .paths import DEMO, PACKAGE, PROJECT
 from .research.brand import inspect_brand
@@ -98,6 +99,8 @@ def parse_args(argv=None):
     mode.add_argument("--run-mixed-pilot", action="store_true",
                       help="Ejecutar o reanudar la muestra técnica fija del export mixto")
     mode.add_argument("--review-export", action="store_true", help="Consultar y revisar propuestas locales sin IA")
+    mode.add_argument("--clarify-options", action="store_true",
+                      help="Revisar con Codex los nombres de opción poco claros de las variantes ya extraídas")
     mode.add_argument("--metrics", action="store_true", help="Consultar mediciones de corridas locales")
     cli.add_argument("--decision", choices=tuple(DECISIONS), help="Decisión explícita de revisión")
     cli.add_argument("--fingerprint", help="Huella de la propuesta que se acaba de revisar")
@@ -110,6 +113,7 @@ def parse_args(argv=None):
                      help="Posición exacta del producto en el inventario (1 es el primero)")
     cli.add_argument("--local", action="store_true",
                      help="Investigar sin IA ni cuota; lo que no se demuestre queda pendiente para Codex")
+    cli.add_argument("--json", action="store_true", help="Mostrar el resultado técnico completo en JSON")
     cli.add_argument("--retry-review", action="store_true",
                      help="Reintentar explícitamente el producto en revisión")
     return cli.parse_args(argv)
@@ -145,6 +149,8 @@ def _mode(args):
         return _mixed_pilot
     if args.pilot_size is not None or args.pilot_manifest is not None:
         raise ValueError("Las opciones de muestra requieren --prepare-mixed-pilot o --run-mixed-pilot")
+    if args.clarify_options:
+        return _clarify_options
     if args.inspect_export or args.reconcile_export or args.investigate_export:
         return _mixed_export
     if args.slug is not None or args.product_number is not None or args.retry_review:
@@ -162,6 +168,14 @@ def _print(data, *, omit=()):
     if omit:
         data = {k: v for k, v in data.items() if k not in omit}
     print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _report(args, result, *, omit):
+    """Resumen legible por defecto; el detalle técnico sigue disponible con --json."""
+    if args.json:
+        _print(result, omit=omit)
+    else:
+        print("\n".join(summary_lines(result)))
 
 
 def _engine(args):
@@ -200,6 +214,15 @@ def _review_export(args):
     return 0
 
 
+def _clarify_options(args):
+    if (_takes_other_options(args) or args.slug is not None or args.product_number is not None
+            or args.refresh or args.retry_review):
+        raise ValueError("--clarify-options solo requiere --input y --fields opcional")
+    result = clarify_export(args.input, ROOT / "runs", mapping=args.fields)
+    _report(args, result, omit={"operations", "scope_results"})
+    return 0
+
+
 def _mixed_pilot(args):
     if (_takes_other_options(args) or args.slug is not None or args.product_number is not None
             or args.refresh or args.retry_review
@@ -212,7 +235,7 @@ def _mixed_pilot(args):
         _print(prepare_pilot(args.input, ROOT / "runs", size=size, mapping=args.fields))
         return 0
     result = run_pilot(args.input, ROOT / "runs", args.pilot_manifest, mapping=args.fields, engine=_engine(args))
-    _print(result, omit={"operations", "scope_results"})
+    _report(args, result, omit={"operations", "scope_results"})
     return _exit_code(result)
 
 
@@ -231,8 +254,7 @@ def _mixed_export(args):
     result = workflow(args.input, ROOT / "runs", slug=args.slug, product_number=args.product_number,
                       investigate=args.investigate_export, mapping=args.fields,
                       retry=args.retry_review, refresh=args.refresh, engine=_engine(args))
-    _print(result, omit={"operations"})
-    print(Path(result["csv"]).parent / "plan.json")
+    _report(args, result, omit={"operations"})
     return _exit_code(result)
 
 

@@ -8,6 +8,7 @@ from openpyxl import Workbook, load_workbook
 
 from ..storage import atomic_json
 from .actions import plan_actions
+from .options import apply_names, name_changes, pending_names
 from .status import apply_review
 from .tables import IDS, proposal_table, read_table, write_verified_csv
 
@@ -16,7 +17,7 @@ NOTICE = ("Plan de acciones de prueba. Action vacía indica investigación pendi
 
 
 def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=None):
-    output, changes, operations = plan_actions(frame, info, reports, target_slug=target_slug, target_slugs=target_slugs)
+    output, changes, operations = plan_actions(frame, info, apply_names(reports, folder), target_slug=target_slug, target_slugs=target_slugs)
     output, changes, operations, ledger, cases = apply_review(frame, info, output, changes, operations, folder)
     for number, change in enumerate(changes, 2):
         change["output_row"] = number
@@ -39,6 +40,8 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
                "requested_slugs": target_slugs, "scope_results": scope_results,
                "action_counts": dict(Counter(table["Action"])), "import_ready": False,
                "status_counts": ledger["counts"], "status_file": str(folder / "status.json"),
+               "option_names": {"pending": len(pending_names(info, folder, reports, ledger["products"])),
+                                "changed": name_changes(folder, reports)},
                "provisional_slugs": True, "notice": NOTICE, "operations": operations,
                "csv_sha256": _sha256(temporary), "xlsx_sha256": _sha256(excel_temp)}
     # Preparar ambos formatos antes de sustituir cualquier resultado anterior.

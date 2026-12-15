@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from tests.fixtures import business_records, parent, report, single
 from variants_research.exports.actions import validate_plan
+from variants_research.exports.audit import decide, review_case
 from variants_research.exports.tables import BASE_COLUMNS, COLUMNS, read_table
 from variants_research.exports.workflow import workflow
 from variants_research.review import decision
@@ -75,6 +76,53 @@ class ActionTests(unittest.TestCase):
         self.evidence(report())
         _, rows = self.run_plan()
         self.assertEqual(rows, [{**r, "Action": "No Change"} for r in original])
+
+    def test_changed_child_is_updated_in_its_own_row_without_delete(self):
+        original = parent(refs=("001", "002"))
+        self.write(original)
+        self.evidence(report(("001", "002", "003")))
+        _, rows = self.run_plan()
+        self.assertEqual([r["Action"] for r in rows], ["Re-Create"] + ["New Product"] * 3)
+        for before, after in zip(original[1:], rows[1:3], strict=True):
+            value = "Color-" + before["Part Numbers"]
+            self.assertEqual(after, {**before, "Title": value, "Option 1 Value": value, "Action": "New Product"})
+
+    def test_only_the_changed_child_is_updated(self):
+        original = self.canonical_parent()
+        original[1]["Option 1 Value"] = "Antes"
+        self.write(original)
+        self.evidence(report())
+        _, rows = self.run_plan()
+        self.assertEqual([r["Action"] for r in rows], ["Re-Create", "New Product", "No Change"])
+
+    def test_hard_guard_rejects_update_that_touches_identifiers(self):
+        self.write(parent())
+        self.evidence(report())
+        result, rows = self.run_plan()
+        folder = Path(result["csv"]).parent
+        changes = json.loads((folder / "cambios.json").read_text(encoding="utf-8"))
+        info = json.loads((folder / "inventario.json").read_text(encoding="utf-8"))
+        rows[1]["SKU"] = "LOST"
+        with self.assertRaisesRegex(ValueError, "original"):
+            validate_plan(parent(), rows, changes, info)
+
+    def test_rejecting_an_update_restores_the_original_rows(self):
+        original = parent()
+        self.write(original)
+        self.evidence(report())
+        case = review_case(self.path, self.runs, product_number=1)
+        result = decide(self.path, self.runs, product_number=1, decision="rejected",
+                        fingerprint=case["fingerprint"], note="No")
+        self.assertEqual(business_records(Path(result["xlsx"])), original)
+
+    def test_converted_single_with_specific_title_takes_the_official_family_name(self):
+        for title, expected in (("Marca Pieza 001", "Marca - Modelo"), ("Pieza Color 001 grande", "Marca - Modelo"),
+                                ("Pieza general", "Pieza general")):
+            with self.subTest(title=title):
+                self.write([{**single(), "Title": title}])
+                self.evidence(report())
+                _, rows = self.run_plan()
+                self.assertEqual(rows[0]["Title"], expected)
 
     def test_new_variant_existing_parent_does_not_delete_existing_children(self):
         original = self.canonical_parent()

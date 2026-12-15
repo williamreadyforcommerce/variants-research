@@ -7,7 +7,8 @@ from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
 from .evidence import evidence_reports
 from .inventory import select_slug
-from .proposal import reconcile
+from .options import clarify
+from .proposal import reconcile, save_metrics
 from .status import REVIEWED, load_reviews
 from .workflow import prepare
 
@@ -23,6 +24,16 @@ def refresh_plan(path, root, mapping=None):
         result["metrics"] = previous["metrics"]
         atomic_json(plan_path, result)
     return info, folder, result
+
+
+def clarify_export(path, root, *, mapping=None, engine=None):
+    """Revisa con la IA los nombres de opción pendientes y reconstruye la propuesta."""
+    with Run(root, "clarify_options", file=Path(path).name) as run:
+        _, info, folder = prepare(path, root, mapping)
+        clarify(info, folder, evidence_reports(root), engine)
+        _, _, result = refresh_plan(path, root, mapping)
+        run.data.update(result=result["status"], source_sha256=result["source_sha256"])
+    return save_metrics(result, run)
 
 
 def review_case(path, root, *, product_number=None, slug=None, mapping=None):

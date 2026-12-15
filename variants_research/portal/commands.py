@@ -5,10 +5,11 @@ from ..paths import PROJECT
 from ..policy import literal
 
 EXPORT_MODES = {"inspect_export", "reconcile_export", "investigate_export", "prepare_mixed_pilot",
-                "run_mixed_pilot", "review_export", "metrics"}
+                "run_mixed_pilot", "review_export", "metrics", "clarify_options"}
 FILE_KINDS = {"research", "refresh", "pilot", "export"} | EXPORT_MODES
 # Consultan sitios externos y usan la cuota de Codex, salvo las acciones marcadas `local`.
-EXTERNAL_KINDS = {"research", "refresh", "pilot", "brand", "investigate_export", "run_mixed_pilot"}
+EXTERNAL_KINDS = {"research", "refresh", "pilot", "brand", "investigate_export", "run_mixed_pilot",
+                  "clarify_options"}
 
 
 def command(action, root=PROJECT):

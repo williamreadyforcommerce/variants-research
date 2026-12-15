@@ -28,11 +28,12 @@ def literal(value):
             and value[0] not in "=+-@" and not any(unicodedata.category(c)[0] == "C" for c in value))
 
 
-def atomic(value):
+def atomic(value, *, selector=False):
+    """Un único valor. Un selector oficial ya separa sus valores: ahí A/B es el nombre de uno."""
     if not literal(value) or re.search(r"[;|{}\[\]]|,(?!\d)|\s+(?:y|and|or|o)\s+", value, re.I):
         return False
     # Una fracción como 1/2 no equivale a una lista de tallas como S/M.
-    return "/" not in re.sub(r"\d+/\d+", "", value)
+    return selector or "/" not in re.sub(r"\d+/\d+", "", value)
 
 
 class Rejected(ValueError):
@@ -106,10 +107,10 @@ def _options(fact):
         raise Rejected("El grupo requiere entre 1 y 3 opciones. No se recortan dimensiones.")
     if not literal(fact["ref"]):
         raise Rejected("Referencia incompleta o inválida")
-    options = {}
+    options, selector = {}, fact["method"] == "direct" and fact.get("format") == "Magento"
     for pair in pairs:
         if (not isinstance(pair, (list, tuple)) or len(pair) != 2
-                or not atomic(pair[0]) or not atomic(pair[1])):
+                or not atomic(pair[0]) or not atomic(pair[1], selector=selector)):
             raise Rejected("Falta un nombre o valor individual de opción")
         name, value = pair
         if normalize(name) in options:

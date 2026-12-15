@@ -15,7 +15,7 @@ El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marc
 | Tecla | Acción |
 | --- | --- |
 | `1` | Continuar sin IA: investiga la muestra fija o el siguiente producto en la web oficial. No usa cuota |
-| `2` | Continuar con Codex: lo que sigue pendiente, incluido lo que la tecla 1 no pudo demostrar. Usa cuota |
+| `2` | Continuar con Codex: primero revisa los nombres de opción poco claros (una consulta por cada 20 grupos) y después lo que sigue pendiente, incluido lo que la tecla 1 no pudo demostrar. Usa cuota |
 | `3` | Revisar resultados y decidir |
 | `4` | Ver la propuesta |
 | `5` | Ver tiempos y consumo |
@@ -25,7 +25,9 @@ El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marc
 
 Solo aparecen las disponibles. Si hay varios archivos compatibles, pregunta cuál. Si Codex deja de responder por cuota o sesión, la corrida se detiene y el producto sigue pendiente.
 
-La opción sin IA requiere que el sitio oficial de la marca ya se haya localizado una vez con Codex. Solo confirma familias cuya ficha vincula cada referencia con sus opciones; el resto sigue pendiente con su motivo. Todo queda igualmente para revisión. En la línea de comandos es `--local`, junto a `--investigate-export` o `--run-mixed-pilot`.
+Los nombres de opción publicados por la marca pueden ser genéricos, como `Variant`. Codex propone uno más claro (`Buttons`) y Python solo acepta un cambio de nombre seguro: los valores y las referencias no cambian, y los grupos que ya aprobaste no se tocan. En la línea de comandos es `--clarify-options`.
+
+La opción sin IA requiere que el sitio oficial de la marca ya se haya localizado una vez con Codex. Solo confirma familias cuya ficha vincula cada referencia con sus opciones; el resto sigue pendiente con su motivo. Todo queda igualmente para revisión. Al terminar se muestra un resumen en lenguaje llano; `--json` devuelve el detalle técnico. En la línea de comandos es `--local`, junto a `--investigate-export` o `--run-mixed-pilot`.
 
 También puedes escribir una petición y pulsar Enter, por ejemplo:
 
@@ -80,10 +82,10 @@ El programa investiga referencias en sitios oficiales y prepara familias de Apol
 
 ## Export mixto: singles, parents y reorganización sin pérdida
 
-La regla permanente está en `reglas/variantes.json`, versión 1.6. Todo export recibido se considera sin optimizar ni investigar. No se exige una etiqueta de optimización ni se toma un Status o Action del archivo como prueba de validación. Un export puede mezclar singles y parents con hijas. Su pertenencia por Slug se contrasta con evidencia oficial. El contrato de `Action` se valida en Python.
+La regla permanente está en `reglas/variantes.json`, versión 1.7. Todo export recibido se considera sin optimizar ni investigar. No se exige una etiqueta de optimización ni se toma un Status o Action del archivo como prueba de validación. Un export puede mezclar singles y parents con hijas. Su pertenencia por Slug se contrasta con evidencia oficial. El contrato de `Action` se valida en Python.
 
-- El propio single que se convierte en parent conserva su fila, Slug, Title, Brands y campos de parent con `Re-Create`. Se vacían sus identificadores, retail y opciones y se trasladan exactamente a una primera hija `New Product` inmediatamente debajo; las demás hijas nuevas van después. No queda una fila `Delete` del single convertido ni se crea otro parent debajo.
-- Un parent compatible conserva las hijas que no cambian con `No Change` y recibe las referencias nuevas con `New Product`. Una corrección de opciones conserva la fila anterior con `Delete` y crea una fila distinta para el reemplazo.
+- El propio single que se convierte en parent conserva su fila, Slug, Brands y campos de parent con `Re-Create`. Si su título contiene la referencia o un valor de una sola variante, pasa a `Marca - nombre oficial de la familia`; un título general se conserva. Se vacían sus identificadores, retail y opciones y se trasladan exactamente a una primera hija `New Product` inmediatamente debajo; las demás hijas nuevas van después. No queda una fila `Delete` del single convertido ni se crea otro parent debajo.
+- Un parent compatible conserva las hijas que no cambian con `No Change` y recibe las referencias nuevas con `New Product`. Una variante que sigue en el mismo parent y necesita una corrección se actualiza en su propia fila con `New Product`, conservando SKU, referencia y código de barras; el parent lleva `Re-Create`. Nunca se borra para volver a agregarla en el mismo parent.
 - Un parent mal agrupado puede separarse con evidencia oficial suficiente. Las variantes trasladadas mantienen la fila original `Delete` y otra fila `New Product` en el grupo correcto. El parent donante lleva `Re-Create` si conserva hijas o recibe reemplazos, o `Delete` si queda vacío. No se separa por parecido del título ni por diferencias de opciones sin evidencia.
 - Si la misma familia oficial ya está representada por varios singles, solo el single elegido como parent se convierte con `Re-Create`. Los otros singles absorbidos permanecen intactos con `Delete` y tienen filas nuevas de variante en el destino, manteniendo SKU, códigos de barras y retail. Los títulos nuevos de variantes se forman con los valores de opción. Los campos de parent incompatibles quedan para revisión.
 - Un grupo sin evidencia completa, con referencias contradictorias, huérfanos o duplicados conserva todas sus filas intactas. Las columnas adicionales se conservan y requieren un mapa `--fields` antes de reorganizarlas.
@@ -117,6 +119,7 @@ Cada alcance se guarda en `runs/exports/export-<huella>/` con estos archivos:
 | `cambios.json` | Fila de origen, valores anteriores, fila de destino y valores propuestos |
 | `status.json` | Única autoridad del avance: Status de cada producto del programa, ligado a la fuente y propuesta |
 | `cases.json` / `reviews.json` | Casos relacionados, evidencia y decisiones con responsable, fecha y huella |
+| `opciones.json` | Nombres de opción revisados por Codex, con la propuesta recibida y el nombre aplicado |
 | `progreso.json` | Referencias intentadas y estado; se crea al investigar |
 
 Los informes de investigación se comparten entre alcances en `runs/evidence/<huella>/`.

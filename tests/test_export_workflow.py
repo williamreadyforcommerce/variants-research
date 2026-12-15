@@ -76,14 +76,13 @@ class ExportTests(unittest.TestCase):
         self.evidence(report(("001", "002", "003")))
         result = self.result()
         rows = business_records(Path(result["csv"]))
-        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(rows), 4)
         for old, new in zip(original[1:], rows[1:], strict=False):
-            for key in ("SKU", "Barcodes", "Title", "Part Numbers"):
+            for key in ("SKU", "Barcodes", "Part Numbers"):
                 self.assertEqual(old[key], new[key])
         self.assertEqual(rows[0]["Action"], "Re-Create")
-        self.assertEqual(rows[1]["Option 1 Value"], "Old-001")
-        self.assertEqual(rows[3]["Option 1 Value"], "Color-001")
-        self.assertEqual(rows[1]["Action"], "Delete")
+        self.assertEqual([r["Option 1 Value"] for r in rows[1:]], ["Color-001", "Color-002", "Color-003"])
+        self.assertEqual({r["Action"] for r in rows[1:]}, {"New Product"})
         folder = Path(result["csv"]).parent
         changes = json.loads((folder / "cambios.json").read_text(encoding="utf-8"))
         self.assertEqual(changes[1]["before"]["Option 1 Value"], "Old-001")
@@ -101,14 +100,14 @@ class ExportTests(unittest.TestCase):
         result = self.result()
         rows = business_records(Path(result["csv"]))
         self.assertEqual(result["operations"][0]["kind"], "split")
-        self.assertEqual(len(rows), 10)
+        self.assertEqual(len(rows), 8)
         self.assertEqual(len({r["Slug"] for r in rows}), 2)
         self.assertEqual(rows[0], {**original[0], "Action": "Re-Create"})
         self.assertEqual({r["SKU"] for r in rows if r["SKU"]}, {r["SKU"] for r in original if r["SKU"]})
         self.assertEqual(len([r for r in rows if not r["Part Numbers"]]), 2)
         self.assertTrue(any(r["Title"] == "Otro" and r["Action"] == "New Product" for r in rows))
         self.assertEqual({r["Title"] for r in rows if r["Action"] == "Delete"},
-                         {r["Title"] for r in original if r["SKU"]})
+                         {r["Title"] for r in original[3:]})
 
     def test_existing_singles_join_without_duplicating_or_losing_identifiers(self):
         original = [single("first"), single("second", "002", "0002")]

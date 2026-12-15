@@ -1,5 +1,13 @@
 # Registro de pruebas de Apollo
 
+## Ensayo de las reglas v1.7 · 0.2.14
+
+Los 12 productos de la muestra se ensayaron sobre una copia, con las páginas guardadas y sin red ni Codex. Siete productos quedaron con variantes demostradas, incluido Hatch Trim kit con 29, y cinco sin resolver. Las 11 variantes de Circuit Breaker y ANL Fuse que ya existían se actualizan en su fila; no hay ningún Delete con alta en el mismo parent, ni SKU perdidos o duplicados. Cinco grupos creados desde un single toman el nombre oficial. La revisión de nombres de opción se probó con respuestas ficticias: la propuesta real de Codex sigue sin probar.
+
+## Primera muestra real de Lewmar 0.2.13 · 15 de diciembre de 2026
+
+La muestra de 12 productos se ejecutó sin IA en 3 min 23 s con 27 visitas y sin bloqueos. Seis productos quedaron con variantes demostradas y seis sin resolver. Una lectura independiente de las páginas guardadas confirmó las 50 variantes propuestas, con sus referencias y opciones. Las 36 variantes marcadas Delete tienen su alta con el mismo SKU, referencia y código de barras; no se pierde ni se duplica ningún SKU. Diez variantes nuevas no tienen SKU. Sin resolver: cuatro fichas sin selector de opciones, una familia de 29 variantes rechazada por el valor `20 LP/MP` y una referencia sin resultados en el buscador oficial. Falta la revisión manual.
+
 ## Optimización del código 0.2.10 · 15 de diciembre de 2026
 
 La suite pasó 139 pruebas locales y Ruff no informó errores. Se comparó la versión anterior con la nueva sobre 6.000 catálogos ficticios generados al azar: inventario, plan, invariantes, decisiones de revisión y agrupación de evidencias dieron el mismo resultado, incluidos los mensajes de error. El estado del portal, sus 18 acciones y los comandos que generan también coinciden con el proyecto real. La propuesta de Lewmar es idéntica byte por byte y la muestra fija conserva sus 12 Slugs. Se comprobaron el lanzador npm y la demostración de 15 productos. No se ejecutaron consultas reales a Codex ni a sitios web.

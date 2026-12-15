@@ -9,7 +9,7 @@ from openpyxl import Workbook
 
 from variants_research.research.indexed import candidates
 from variants_research.research.trial import Reader, read_one, research
-from variants_research.review import simulated
+from variants_research.review import decision, simulated, validate
 
 HOST = "https://demo.invalid"
 SITE = {"catalog": HOST + "/catalog", "example": HOST + "/example"}
@@ -124,6 +124,14 @@ class TrialTests(unittest.TestCase):
                     f'<script>init({json.dumps(cfg)})</script>')
             return analyze(BeautifulSoup(html, "html.parser"), "Demo", "demo.invalid")[1]
         self.assertEqual(extract()[1]["options"], [["Color", "Red"]])
+        options[0]["label"] = "20 LP/MP"
+        facts = [dict(row, id=str(i), source="0", kind="variant") for i, row in enumerate(extract())]
+        context = dict(brand="Demo", model="Test", part="001", facts=facts, available=[], sources=[])
+        reply = decision("confirmed", "Selector", ["0", "1"])
+        self.assertEqual(validate(context, reply)[0], "confirmed")
+        for fact in facts:
+            del fact["format"]
+        self.assertEqual(validate(context, reply)[0], "review")
         cfg["index"]["2"]["5"] = "a"
         with self.assertRaises(ValueError):
             extract()

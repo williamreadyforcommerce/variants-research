@@ -21,7 +21,7 @@ from .status import REVIEWED, initial_status, mark_researching
 from .tables import field_roles, read_table
 
 AWAITING = "pendientes_ia.json"  # referencias que la revisión local no pudo demostrar
-VERSION = "mixed-export-actions-2"
+VERSION = "mixed-export-actions-3"
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +103,7 @@ def _keep_pending(folder, journal, key, previous, slug, reason):
     if previous:
         journal[key] = previous
     atomic_json(folder / "progreso.json", journal)
-    mark_researching(folder, slug, status="pending", reason=f"Pendiente de Codex: {reason}")
+    mark_researching(folder, slug, status="pending", reason=f"Sin demostrar todavía: {reason}")
     if isinstance(reason, NeedsAI):
         path = folder / AWAITING
         atomic_json(path, {**read_json(path, {}), key: {"slug": slug, "reason": str(reason)}})
@@ -145,7 +145,7 @@ def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
             _keep_pending(folder, journal, key, previous, slug, pause)
             if isinstance(pause, CodexUnavailable):
                 raise
-            logger.info("Referencia %s pendiente para Codex: %s", row["Part Numbers"], pause)
+            logger.info("Referencia %s sin demostrar: %s", row["Part Numbers"], pause)
             count("references_left_for_ai")
             awaiting.append({"reference": row["Part Numbers"], "reason": str(pause)})
             continue

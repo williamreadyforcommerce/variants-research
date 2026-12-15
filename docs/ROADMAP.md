@@ -50,7 +50,13 @@ Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. La fase 5
 - [x] Registrar el antes completo del single y comprobar integridad de identificadores, retail, orden y correspondencia con su primera hija.
 - [x] Preparar un manifiesto técnico estable de 10–20 productos, incluyendo singles/parents y mostrando el número de referencias existentes; sin consultas externas durante la preparación.
 - [x] Ejecutar/reanudar la muestra desde CLI/portal conservando progreso por producto, reutilizando evidencia y reconstruyendo la propuesta de toda la muestra sin ampliar las consultas al lote completo.
-- [ ] Ejecutar y auditar la muestra real de Lewmar: preparación realizada con 12 productos (10 singles y 2 parents, 21 referencias existentes), sin ejecución externa de la muestra todavía.
+- [x] Ejecutar la muestra real de Lewmar sin IA: 12 productos, 6 con variantes demostradas y 6 sin resolver. Las 50 variantes propuestas coinciden con las fichas oficiales guardadas.
+- [ ] Auditar la muestra real: aprobar o rechazar los 6 grupos y decidir sobre los 6 sin resolver.
+- [x] Admitir valores como `20 LP/MP` cuando el selector oficial los trata como uno solo (Hatch Trim kit, 29 variantes).
+- [x] Reglas v1.7 (0.2.14): actualizar en su propia fila, con New Product y sin Delete, la variante que sigue en el mismo parent.
+- [x] Título general sin IA para un grupo creado desde un single: `Marca - nombre oficial` cuando el título solo describe una variante.
+- [x] Revisar con Codex los nombres de opción poco claros después de extraer las variantes, sin tocar valores.
+- [ ] Completar códigos de barras de variantes existentes: las fichas de Lewmar no los publican; falta definir la fuente.
 
 ### Status, medición y revisión guiada (0.2.8)
 
@@ -188,7 +194,8 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 - [x] Adelanto (0.2.11): opciones por defecto al iniciar, ejecutadas con una sola tecla, con los pendientes del archivo.
 - [x] Continuar sin IA (0.2.12): confirmar localmente lo que demuestra la ficha oficial y dejar a Codex solo el resto.
 - [ ] Rediseñar el panel inicial: avance del archivo de un vistazo, un único siguiente paso recomendado y lenguaje sin términos técnicos ni rutas internas.
-- [ ] Mostrar el progreso durante la ejecución: producto actual, terminados, tiempo estimado y consumo, con un resumen claro al acabar.
+- [x] Resumen final en lenguaje llano (0.2.13): qué se resolvió, qué no y por qué, qué cambiaría y qué hacer después.
+- [ ] Mostrar el progreso durante la ejecución: producto actual, terminados, tiempo estimado y consumo.
 - [ ] Simplificar la revisión: comparar antes y después, resaltar los cambios y decidir con una tecla.
 - [ ] Reducir y agrupar el menú completo; ocultar lo avanzado y explicar cada error con la acción que lo resuelve.
 - [ ] Probarlo con una persona que no conozca el proyecto y corregir lo que no entienda.
@@ -237,6 +244,8 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 - **0.2.10** · Paquete por capas, funciones acotadas y retirada de código obsoleto, sin cambios en los resultados.
 - **0.2.11** · Opciones de una sola tecla en el portal y muestra que conserva sus pendientes si Codex no está disponible.
 - **0.2.12** · Investigación sin IA ni cuota, con Codex reservado para lo que no se puede demostrar localmente.
+- **0.2.13** · Primera muestra real ejecutada y resumen final en lenguaje llano.
+- **0.2.14** · Variantes corregidas en su fila, títulos generales y nombres de opción revisados por Codex.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

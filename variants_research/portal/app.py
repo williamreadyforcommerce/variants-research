@@ -11,6 +11,7 @@ from pathlib import Path
 from ..codex import Codex
 from ..exports.audit import decide, review_case
 from ..exports.status import LABELS
+from ..exports.summary import summary_lines
 from ..paths import PROJECT, portal_dir
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, latest
@@ -22,8 +23,8 @@ from .state import relative, snapshot
 from .terminal import Screen, busy, read_command
 
 OUTCOMES = {0: "Operación completada; consulte los pendientes del catálogo por separado",
-            2: "El producto solicitado requiere revisión; consulte el plan o el motivo del motor",
-            4: "Terminado sin usar cuota; lo que no se pudo demostrar queda pendiente para Codex",
+            2: "Terminado con productos sin resolver; el motivo aparece arriba",
+            4: "Terminado sin usar cuota; los productos sin resolver aparecen arriba con su motivo",
             3: "Codex no está disponible; el avance quedó guardado y puede continuar más tarde",
             130: "Proceso interrumpido"}
 HELP = ("  Pulsa el número de una opción: se ejecuta sin Enter. Las teclas no cambian de significado.",
@@ -135,14 +136,8 @@ class Portal:
 
     def _show_proposal(self, action):
         path = self.root / action["report"]
-        plan = read_json(path)
-        for key in ("source_products", "source_rows", "output_rows", "proposed", "review", "csv", "xlsx",
-                    "action_counts", "notice"):
-            if key in plan:
-                self.ui.say(f"  {key}: {plan[key]}", "97")
-        self.ui.say("  Propuesta local para revisión · Slugs nuevos provisionales", "33")
-        self.ui.say("  Plan: " + str(path), "90")
-        self.ui.say("  Trazabilidad: " + str(path.with_name("cambios.json")), "90")
+        for line in summary_lines(read_json(path)):
+            self.ui.say(line, "97")
         return "Propuesta consultada; pendiente de validación."
 
     def _show_result(self, action):

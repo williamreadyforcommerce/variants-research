@@ -1,4 +1,5 @@
 """Plan determinista de operaciones PIM. Nunca ejecuta operaciones en el PIM."""
+import re
 from collections import defaultdict
 
 from ..catalog import MAX_OPTIONS
@@ -55,7 +56,8 @@ class ActionPlanner:
         self.originals = [dict(row) for row in self.source]
         self.additions = defaultdict(list)  # fila ancla -> [(fila nueva, procedencia)]
         self.group_actions, self.group_evidence = defaultdict(set), defaultdict(set)
-        self.verified, self.donors, self.conversions = set(), set(), {}
+        self.verified, self.donors = set(), set()
+        self.conversions, self.updates = {}, {}  # fila de origen -> informes que lo acreditan
 
     def build(self):
         destinations = self._choose_destinations()
@@ -255,6 +257,7 @@ class ActionPlanner:
             # La fila single pasa a parent. Solo los demás singles absorbidos
             # conservan su fila de origen con Delete.
             root["Action"] = "Re-Create"
+            root["Title"] = _family_title(self.source[index], family)
             self.originals[index] = root
             self.conversions[index] = sorted(set(family["reports"]))
         else:
@@ -272,15 +275,26 @@ class ActionPlanner:
             if (self.row_group[index]["kind"] == "parent" and old["Slug"] == slug
                     and all(old[c] == child[c] for c in OPTIONS)):
                 return  # La hija ya es correcta; se conserva con No Change.
+            if self.row_group[index]["kind"] == "parent" and old["Slug"] == slug:
+                self._update_child(index, options, family)
+                return
         child.update(dict.fromkeys(["Brands", *role_columns(self.roles, "parent")], ""))
-        child["Title"] = " / ".join(value for _, value in options)
+        child["Title"] = _variant_title(options)
         self._add(anchor, child, copied_from_index=index, role="new_child")
         if index is not None and index not in self.conversions:
             self._retire(index)
             self.group_actions[self.row_group[index]["slug"]].add("transfer_or_replace")
 
+    def _update_child(self, index, options, family):
+        """La variante sigue en su parent: se corrige en su propia fila, sin Delete."""
+        self.originals[index].update(option_fields(options), Title=_variant_title(options), Action="New Product")
+        self.updates[index] = sorted(set(family["reports"]))
+        slug = self.row_group[index]["slug"]
+        self.donors.add(slug)  # El parent se recrea con la hija actualizada.
+        self.group_actions[slug].add("update")
+
     def _mark_originals(self, valid):
-        for index in self.verified - self.conversions.keys():
+        for index in self.verified - self.conversions.keys() - self.updates.keys():
             if self.originals[index]["Action"] != "Delete":
                 self.originals[index]["Action"] = "No Change"
         kept_roots = {dest["root_index"] for dest in valid.values()}
@@ -296,9 +310,10 @@ class ActionPlanner:
         output, lineage = [], []
         for index, row in enumerate(self.originals):
             output.append(row)
-            lineage.append({"source_index": index,
-                            "role": "converted_parent" if index in self.conversions else "original",
-                            "conversion_evidence": self.conversions.get(index, []),
+            role = ("converted_parent" if index in self.conversions
+                    else "updated_child" if index in self.updates else "original")
+            lineage.append({"source_index": index, "role": role,
+                            "conversion_evidence": self.conversions.get(index) or self.updates.get(index, []),
                             "before": self.source[index], "after": row})
             for new, origin in self.additions[index]:
                 output.append(new)
@@ -329,6 +344,30 @@ class ActionPlanner:
         return operation
 
 
+def _variant_title(options):
+    return " / ".join(value for _, value in options)
+
+
+def _words(text):
+    return " " + " ".join(re.findall(r"\w+", normalize(text))) + " "
+
+
+def _family_title(row, family):
+    """Nombre oficial de la familia si el título del single solo describe una de sus variantes.
+
+    Es específico cuando contiene su referencia o un valor que distingue a las variantes.
+    Un título general se conserva.
+    """
+    title, ref = _words(row["Title"]), row["Part Numbers"]
+    shared = set.intersection(*({value for _, value in options} for options in family["variants"].values()))
+    specific = [ref, *(value for _, value in family["variants"][ref] if value not in shared)]
+    if not any(_words(text) in title for text in specific if _words(text).strip()):
+        return row["Title"]
+    brand, model = row["Brands"], family["model"]
+    official = model if _words(model).startswith(_words(brand)) else f"{brand} - {model}"
+    return official if literal(official) else row["Title"]
+
+
 def _check_options(variants):
     names, combinations = None, set()
     for options in variants:
@@ -350,13 +389,17 @@ def validate_plan(source, output, lineage, info):
     originals = _check_originals(source, output, lineage, roles)
     new_rows = [row for row, origin in zip(output, lineage, strict=True) if origin.get("source_index") is None]
     _check_deletes(source, originals, new_rows)
+    converted, updated = ({origin["source_index"] for origin in lineage if origin.get("role") == role}
+                          for role in ("converted_parent", "updated_child"))
+    new_rows += [originals[index] for index in updated]
     _check_new_variants(output, new_rows)
-    converted = {origin["source_index"] for origin in lineage if origin.get("role") == "converted_parent"}
     groups = {i: group for group in info["groups"] for i in group["indexes"]}
     for index, row in originals.items():
         group = groups.get(index)
         if group is None:
             continue
+        if index in updated and index not in child_indexes(group)[group["kind"] == "single":]:
+            raise ValueError("Solo se actualiza en su fila una variante de un parent existente")
         if row["Action"] == "Re-Create":
             if index in converted:
                 _check_conversion(index, source, output, lineage, group, roles)
@@ -371,7 +414,7 @@ def validate_plan(source, output, lineage, info):
 
 
 def _check_originals(source, output, lineage, roles):
-    """Cada fila de origen aparece una vez y solo cambia Action, salvo el single convertido."""
+    """Cada fila de origen aparece una vez y solo cambia Action, salvo conversión o actualización."""
     originals = {}
     movable = [*IDS, *OPTIONS, *role_columns(roles, "retail")]
     for row, origin in zip(output, lineage, strict=True):
@@ -387,8 +430,14 @@ def _check_originals(source, output, lineage, roles):
         originals[index] = row
         if origin.get("role") == "converted_parent":
             expected = {**source[index], **dict.fromkeys(movable, ""), "Action": "Re-Create"}
-            if _without(row, "Status") != _without(expected, "Status") or not origin.get("conversion_evidence"):
+            if (_without(row, "Status", "Title") != _without(expected, "Status", "Title")
+                    or not literal(row["Title"]) or not origin.get("conversion_evidence")):
                 raise ValueError("Conversión single a parent inválida o sin evidencia")
+        elif origin.get("role") == "updated_child":
+            editable = ["Action", "Status", "Title", *OPTIONS]
+            if (_without(row, *editable) != _without(source[index], *editable) or row["Action"] != "New Product"
+                    or not origin.get("conversion_evidence")):
+                raise ValueError("Una fila original actualizada solo puede cambiar título y opciones, con evidencia")
         elif any(row[column] != value for column, value in _without(source[index], "Action", "Status").items()):
             raise ValueError("Una fila original fue modificada; solo puede cambiar Action")
     if len(originals) != len(source):

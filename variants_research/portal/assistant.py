@@ -25,8 +25,9 @@ Action expresa un plan: Delete conserva la fila original y New Product crea otra
 Re-Create conserva un parent a recrear. No Change exige investigación; vacío es pendiente.
 Excepción: si el propio single pasa a parent, su fila se convierte a parent Re-Create y
 sus datos core pasan a una primera hija New Product justo debajo. No queda fila Delete
-de ese single. Otros singles absorbidos conservan Delete. Preparar piloto es local;
-ejecutar piloto usa cuota y solo se elige si el usuario pide ejecutarlo o reanudarlo.
+de ese single. Una variante que sigue en su mismo parent y solo cambia datos se actualiza
+en su propia fila con New Product, sin Delete. Otros singles absorbidos conservan Delete. Preparar piloto es local;
+ejecutar piloto o revisar nombres de opción usa cuota y solo se elige si el usuario pide ejecutarlo o reanudarlo.
 Todos los exports se declaran sin investigar ni optimizar; solo Status persistido por el
 programa acredita avance. Action y etiquetas recibidas no validan productos. Investigado
 no significa validado. Para revisar evidencia, validar o rechazar abre la revisión guiada;

@@ -20,7 +20,8 @@ def shortcuts(state, actions):
     options = [
         Shortcut("1", "Continuar sin IA", available(_pilot("run_pilot_local"), _named("investigate_local"))),
         Shortcut("2", "Continuar con Codex",
-                 available(_pilot("run_pilot"), _named("investigate_export"), _named("pilot"), _named("research"))),
+                 available(_named("clarify_options"), _pilot("run_pilot"), _named("investigate_export"),
+                           _named("pilot"), _named("research"))),
         Shortcut("3", "Revisar resultados y decidir", available(_named("review_export"))),
         Shortcut("4", "Ver la propuesta", available(_named("proposal"), _named("result"))),
         Shortcut("5", "Ver tiempos y consumo", available(_named("metrics"))),
@@ -38,8 +39,12 @@ def describe(option):
     if len(option.actions) > 1:
         return option.label + " · elegir archivo"
     action = option.actions[0]
-    detail = (f"muestra de {action['size']} productos, faltan {action['remaining']}"
-              if action["kind"] == "run_mixed_pilot" else "siguiente paso del archivo")
+    if action["kind"] == "clarify_options":
+        detail = f"revisar nombres de opción de {action['groups']} grupo" + "s" * (action["groups"] > 1)
+    elif action["kind"] == "run_mixed_pilot":
+        detail = f"muestra de {action['size']} productos, faltan {action['remaining']}"
+    else:
+        detail = "siguiente paso del archivo"
     return f"{option.label} · {detail} " + ("(no usa cuota)" if action.get("local") else "(usa cuota)")
 
 
