@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 .env*
 local/
+files/
 runs/
 *.sqlite*
 *.db*

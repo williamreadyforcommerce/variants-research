@@ -69,7 +69,7 @@ def public_url(url, resolve=True):
         return False
 
 
-def verify(brand, data):
+def verify(brand, data, *, flat=False):
     if (not isinstance(data, dict) or set(data) != set(FIELDS)
             or not all(isinstance(v, str) for v in data.values())):
         raise ValueError("Respuesta de búsqueda inválida.")
@@ -85,13 +85,13 @@ def verify(brand, data):
             or home.hostname.split(".")[-2:] == independent.hostname.split(".")[-2:]):
         raise ValueError("Dominio inconsistente o sin referencia independiente.")
     prefix = example.path.rstrip("/").rpartition("/")[0] + "/"
-    if prefix == "/" or not example.path.removeprefix(prefix):
+    if (prefix == "/" and not flat) or not example.path.removeprefix(prefix):
         raise ValueError("No se pudo determinar un directorio de productos.")
     return {"catalog": data["catalog"], "product_prefix": prefix, "product_selector": "a[href]",
             "brand_selector": "h1", "automatic": True, "example": data["example"]}
 
 
-def discover(brand, engine, root):
+def discover(brand, engine, root, *, flat=False):
     if not literal(brand):
         raise ValueError("Nombre de marca inválido.")
     root.mkdir(parents=True, exist_ok=True)
@@ -100,16 +100,17 @@ def discover(brand, engine, root):
         db.execute("""CREATE TABLE IF NOT EXISTS discoveries(
             id INTEGER PRIMARY KEY, fingerprint TEXT, brand TEXT, result TEXT, status TEXT,
             reason TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-        prior = db.execute("""SELECT result FROM discoveries WHERE fingerprint=? AND status='candidate'
-            AND created_at >= datetime('now','-1 day') ORDER BY id DESC LIMIT 1""", (key,)).fetchone()
+        prior = db.execute("""SELECT result FROM discoveries WHERE fingerprint=? AND
+            (status='candidate' OR (? AND json_extract(result,'$.status')='official'))
+            AND created_at >= datetime('now','-1 day') ORDER BY id DESC LIMIT 1""", (key, flat)).fetchone()
         if prior:
-            return verify(brand, json.loads(prior[0]))
+            return verify(brand, json.loads(prior[0]), flat=flat)
         data = None
         status, reason = "review", ""
         try:
             data = engine.request(PROMPT + json.dumps(brand), SCHEMA, search=True)
-            site = verify(brand, data)
-            status = "candidate"
+            site = verify(brand, data, flat=flat)
+            status = "flat_candidate" if site["product_prefix"] == "/" else "candidate"
             return site
         except (RuntimeError, ValueError) as exc:
             reason = str(exc)

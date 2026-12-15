@@ -63,6 +63,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 ## 05. Inspeccionar el export local
 
+- [x] Ensayo de una fila XLSX en la versión 0.2.3. Se comprobó la lectura de identificadores textuales y la reanudación. El buscador quedó detenido y la evidencia indexada pasó a revisión sin filas confirmadas. La muestra carece de etiquetas para comprobar el universo optimizado.
+
 - [ ] Recibir la ruta local elegida y registrar huella del archivo, fecha, formato, hojas, encabezados y conteos. Leer sin modificar el original. No consultar Drive.
 - [ ] Identificar marca, SKU, número de parte, identificadores alternos, título, estado de optimización y vínculo entre productos y variantes. Distinguir campos obligatorios, opcionales y ausentes.
 - [ ] Conservar como texto ceros iniciales, guiones, mayúsculas y valores como NA. Si el archivo ya perdió precisión o presenta fórmulas o identificadores numéricos ambiguos, pedir una reexportación como texto.

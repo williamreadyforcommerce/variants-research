@@ -1,6 +1,18 @@
 # Variantes de Apollo
 
-**Versión 0.2.2 · Descubrimiento del sitio por nombre.** El programa no consulta Drive ni escribe en el PIM. El export local y la plantilla definitiva siguen pendientes.
+**Versión 0.2.3 · Ensayo de una fila XLSX.** El programa no consulta Drive ni escribe en el PIM. El export completo y la plantilla definitiva siguen pendientes.
+
+## Probar una referencia local
+
+```powershell
+python main.py --input files/prueba.xlsx
+```
+
+Se necesita una hoja con encabezados y una fila. Brands, SKU, Part Numbers y Title deben ser texto y las opciones deben estar vacías. openpyxl permite comprobar tipos y fórmulas. Beautiful Soup permite analizar de nuevo el HTML sin abrir el sitio. El archivo permanece local.
+
+Python comprueba marca y título de una ficha enlazada, lee referencias, controles y tablas y busca datos JSON-LD. El ensayo admite enlaces planos identificados como productos y formularios GET de búsqueda. No ejecuta JavaScript ni combina selectores. Busca la referencia pública y, cuando aparece un modelo distinto en una ficha individual, compara hasta tres fichas del modelo. Máximo siete lecturas, separadas por dos segundos entre visitas de red, sin reintentos. Las páginas y paradas se reutilizan 24 horas. La base local conserva el historial hasta su eliminación.
+
+La IA descubre el sitio y revisa evidencia compacta. Si la muestra pasó la validación pero la investigación resulta insuficiente, puede buscar en el índice público por dominio y número de parte. Python compara descripciones con diferencias numéricas reconocidas. Una cita indexada solo genera candidatos en informe.json. El código 2 indica revisión o error. El CSV de ensayo solo recibe referencias validadas. Los resultados quedan en runs, fuera de Git.
 
 ## Buscar y comprobar una marca sin archivo
 

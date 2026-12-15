@@ -62,12 +62,21 @@ def pilot(path, brand, limit, *, profile_path=PROFILE, output=ROOT / "runs"):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description="Variantes de Apollo · CSV de prueba")
-    cli.add_argument("--input", type=Path, help="CSV local. Sin archivo se valida solo la marca.")
-    cli.add_argument("--brand", required=True, help="Marca seleccionada")
+    cli.add_argument("--input", type=Path, help="CSV local o XLSX de un producto.")
+    cli.add_argument("--brand", help="Marca seleccionada. Opcional para XLSX.")
     cli.add_argument("--limit", type=int, help="Entre 10 y 20 productos")
     args = cli.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
+        if args.input and args.input.suffix.lower() == ".xlsx":
+            from trial import trial
+            if args.limit not in (None, 1):
+                raise ValueError("El ensayo XLSX solo admite un producto.")
+            report = trial(args.input, args.brand, ROOT / "runs", Codex())
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 2 if report["status"] == "review" else 0
+        if not args.brand:
+            raise ValueError("Se requiere --brand.")
         if args.input is None:
             if args.limit is not None:
                 raise ValueError("El límite requiere un archivo de entrada.")
