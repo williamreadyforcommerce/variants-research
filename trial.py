@@ -67,19 +67,34 @@ def search_url(doc, url, part):
 
 
 class Reader:
-    def __init__(self, browser, db):
+    def __init__(self, browser, db, refresh=False):
+        self.refresh = refresh
+        self.seen = set()
+        db.execute("CREATE TABLE IF NOT EXISTS redirects(url PRIMARY KEY, target, http, stamp DEFAULT CURRENT_TIMESTAMP)")
         self.browser, self.db = browser, db
         self.log = []
         db.execute("CREATE TABLE IF NOT EXISTS html(url PRIMARY KEY, body, stamp DEFAULT CURRENT_TIMESTAMP)")
         db.execute("CREATE TABLE IF NOT EXISTS stops(url PRIMARY KEY, status, stamp DEFAULT CURRENT_TIMESTAMP)")
 
-    def get(self, url):
+    def get(self, url, trail=()):
+        if url in trail or len(trail) > 3:
+            raise ValueError("Redirección circular o excesiva.")
+        self.final_url = url
         if not url or len(self.log) >= 7 or not same_site(self.browser.site["catalog"], url.split("?")[0]):
             raise ValueError("Destino ausente, externo o límite de páginas alcanzado.")
         prior = self.db.execute("SELECT body FROM html WHERE url=? AND stamp>=datetime('now','-1 day')",
                                 (url,)).fetchone()
         stop = self.db.execute("SELECT status FROM stops WHERE url=? AND stamp>=datetime('now','-1 day')",
                                (url,)).fetchone()
+        if self.refresh and url not in self.seen:
+            prior = stop = None
+        elif not stop:
+            redirect = self.db.execute("SELECT target,http FROM redirects WHERE url=? AND stamp>=datetime('now','-1 day')",
+                                       (url,)).fetchone()
+            if redirect:
+                self.log.append(dict(url=url, cached=True, status="redirect", http=redirect[1]))
+                return self.get(redirect[0], (*trail, url))
+        self.seen.add(url)
         if stop:
             self.log.append({"url": url, "cached": True, "status": stop[0]})
             raise ValueError(f"Visita detenida en {url} ({stop[0]}).")
@@ -88,16 +103,31 @@ class Reader:
         else:
             self.browser.urls.add(url)
             result = self.browser.read(url)
+            self.log.append({"url": url, "cached": False, **{k: v for k, v in result.items() if k != "html"}})
+            if result["status"] == "redirect":
+                href = result["location"].split("#")[0]
+                target = same_site(url, href) if href else None
+                if not target or not re.fullmatch(r"/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*/?", urlsplit(target).path):
+                    raise ValueError("Redirección no autorizada.")
+                doc = self.get(target, (*trail, url))
+                with self.db:
+                    self.db.execute("DELETE FROM stops WHERE url=?", (url,))
+                    self.db.execute("INSERT OR REPLACE INTO redirects(url,target,http) VALUES(?,?,?)",
+                                    (url, target, result["http"]))
+                    self.db.execute("DELETE FROM html WHERE url=?", (url,))
+                return doc
             if result["status"] != "ok":
-                self.log.append({"url": url, "cached": False, "status": result["status"]})
                 with self.db:
                     self.db.execute("INSERT OR REPLACE INTO stops(url,status) VALUES(?,?)",
                                     (url, result["status"]))
                 raise ValueError(f"Visita detenida en {url} ({result['status']}).")
             body = result["html"]
             with self.db:
+                self.db.execute("DELETE FROM stops WHERE url=?", (url,))
+                self.db.execute("DELETE FROM redirects WHERE url=?", (url,))
                 self.db.execute("INSERT OR REPLACE INTO html(url,body) VALUES(?,?)", (url, body))
-        self.log.append({"url": url, "cached": bool(prior)})
+        if prior:
+            self.log.append({"url": url, "cached": True})
         return BeautifulSoup(body, "html.parser")
 
 
@@ -130,7 +160,47 @@ def layout(doc):
             "controls": options, "tables": len(doc.select("main table"))}
 
 
-def analyze(doc):
+def configurable(doc, info, brand, host):
+    """Magento vincula los atributos por ID interno, nunca por posición."""
+    if not any(c.startswith("super_attribute[") for c in info["controls"]):
+        return []
+    configs = []
+    for script in doc.select("script"):
+        raw = script.get_text()
+        for start in re.finditer(r'\{\s*"attributes"\s*:', raw):
+            obj, _ = json.JSONDecoder().raw_decode(raw, start.start())
+            if "index" in obj and "sku" in obj:
+                configs.append(obj)
+    if len(configs) != 1:
+        raise ValueError("Configuración de variantes ausente o ambigua.")
+    cfg = configs[0]
+    try:
+        attrs, index, refs = cfg["attributes"], cfg["index"], cfg["sku"]
+        if (not 1 <= len(attrs) <= 3 or set(index) != set(refs) or not 2 <= len(index) <= 50
+                or set(info["controls"]) != {f"super_attribute[{k}]" for k in attrs}
+                or normalize(cfg["salesChannelCode"]) != normalize(brand).replace(" ", "")
+                or normalize(cfg["salesChannelCode"]) not in host.split(".")
+                or len(set(refs.values())) != len(refs) or not literal(info["title"])):
+            raise ValueError("Configuración incompleta o identidad contradictoria.")
+        rows = []
+        for pk, selection in index.items():
+            if set(selection) != set(attrs):
+                raise ValueError("Faltan opciones de una referencia.")
+            pairs = []
+            for key, field in attrs.items():
+                choices = [v for v in field["options"] if pk in v["products"]]
+                if len(choices) != 1 or choices[0]["id"] != selection[key] or field["id"] != key:
+                    raise ValueError("El selector contradice el índice de variantes.")
+                pairs.append([field["label"], choices[0]["label"]])
+            rows.append(dict(brand=brand, model=info["title"], title=info["title"],
+                             family=cfg["productId"], ref=refs[pk], method="direct",
+                             options=pairs, format="Magento"))
+        return rows
+    except (KeyError, AttributeError, TypeError) as exc:
+        raise ValueError("Estructura de variantes no reconocida.") from exc
+
+
+def analyze(doc, brand="", host=""):
     info = layout(doc)
     records = []
     for element in doc.select('script[type="application/ld+json"]'):
@@ -138,6 +208,8 @@ def analyze(doc):
         if len(raw) > 500000:
             raise ValueError("Datos estructurados demasiado grandes.")
         records.extend(structured(json.loads(raw)))
+    if brand and not records:
+        records = configurable(doc, info, brand, host)
     info["structured_rows"] = len(records)
     info["methods"] = sorted({row["method"] for row in records})
     return info, records
@@ -146,20 +218,23 @@ def analyze(doc):
 def research(reader, site, item, engine, report):
     brand, part = item["Brands"], item["Part Numbers"]
     catalog, sample, count = inspect(reader, site, brand)
-    info, _ = analyze(sample)
+    host = urlsplit(site["catalog"]).hostname
+    info, _ = analyze(sample, brand, host)
     if not (info["references"] or info["structured_rows"]):
         raise ValueError("La muestra carece de una referencia reconocible.")
     report.update(sample=info, product_links=count)
     url = search_url(catalog, site["catalog"], part)
     if not url:
         raise ValueError("No hay formulario de búsqueda compatible.")
-    links = listings(reader.get(url), url)
+    results = reader.get(url)
+    single = results.select_one('meta[property="og:type"][content="product"]')
+    links = [reader.final_url] if single else listings(results, url)
     if not 1 <= len(links) <= 2:
         raise ValueError("Resultados ausentes o ambiguos para la referencia.")
     facts = []
     targets = list(links)
     for i, link in enumerate(targets):
-        detail, rows = analyze(reader.get(link))
+        detail, rows = analyze(results if single and not i else reader.get(link), brand, host)
         report.setdefault("details", []).append(detail)
         if not rows or len(rows) > 50:
             raise ValueError("Sin combinaciones estructuradas verificables.")
@@ -197,7 +272,7 @@ def research(reader, site, item, engine, report):
     return [output_row(item["SKU"], model, ref, options) for ref, options in rows]
 
 
-def trial(path, brand, root, engine):
+def trial(path, brand, root, engine, *, refresh=False, gap=6):
     item = read_one(path)
     if brand and normalize(brand) != normalize(item["Brands"]):
         raise ValueError("La marca solicitada difiere del Excel.")
@@ -210,8 +285,8 @@ def trial(path, brand, root, engine):
         db.execute("CREATE TABLE IF NOT EXISTS trials(sku, report, stamp DEFAULT CURRENT_TIMESTAMP)")
         try:
             site = discover(item["Brands"], engine, root, flat=True)
-            with Browser([], site=site, retries=0, parser=lambda p: dict(status="ok", html=p.content())) as browser:
-                reader = Reader(browser, db)
+            with Browser([], site=site, pause=gap, retries=0, parser=lambda p: dict(status="ok", html=p.content())) as browser:
+                reader = Reader(browser, db, refresh)
                 report["visits"] = reader.log
                 try:
                     rows = research(reader, site, item, engine, report)

@@ -65,6 +65,9 @@ def main(argv=None):
     cli.add_argument("--input", type=Path, help="CSV local o XLSX de un producto.")
     cli.add_argument("--brand", help="Marca seleccionada. Opcional para XLSX.")
     cli.add_argument("--limit", type=int, help="Entre 10 y 20 productos")
+    cli.add_argument("--refresh", action="store_true", help="Revalidar las páginas del ensayo XLSX")
+    cli.add_argument("--gap", type=int, default=6, choices=range(6, 121), metavar="6-120",
+                     help="Segundos de pausa entre visitas al mismo host en XLSX")
     args = cli.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
@@ -72,7 +75,7 @@ def main(argv=None):
             from trial import trial
             if args.limit not in (None, 1):
                 raise ValueError("El ensayo XLSX solo admite un producto.")
-            report = trial(args.input, args.brand, ROOT / "runs", Codex())
+            report = trial(args.input, args.brand, ROOT / "runs", Codex(), refresh=args.refresh, gap=args.gap)
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 2 if report["status"] == "review" else 0
         if not args.brand:

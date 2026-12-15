@@ -79,3 +79,48 @@ class TrialTests(unittest.TestCase):
         self.assertFalse(candidates(data, "010"))
         data["excerpt"] += "\n004 | 9-port kit"
         self.assertFalse(candidates(data, "002"))
+
+    def test_persistent_gap_and_cooldown(self):
+        from pacing import paced
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp, patch("pacing.time") as clock:
+            clock.time.return_value = 100
+            visit = Mock(side_effect=[dict(status="ok"), dict(status="blocked", retry_after="90000")])
+            for _ in range(2):
+                paced(HOST, 1, visit, Path(temp))
+            clock.sleep.assert_called_with(6)
+            self.assertEqual(paced(HOST, 6, visit, Path(temp))["until"], 90100)
+            self.assertEqual(visit.call_count, 2)
+
+    def test_redirect_scope(self):
+        for location in ("https://other.invalid/a", "/catalog", "/detail?token=1"):
+            self.browser.read.return_value = dict(status="redirect", http=302, location=location)
+            with self.assertRaises(ValueError):
+                self.reader.get(SITE["catalog"])
+        self.assertEqual(self.browser.read.call_count, 3)
+
+    def test_redirect_cache(self):
+        self.browser.read.side_effect = [dict(status="redirect", http=302, location="/item/#1=2"),
+                                         dict(status="ok", html="<h1>Demo</h1>")]
+        for _ in range(2):
+            self.assertEqual(self.reader.get(SITE["catalog"]).h1.text, "Demo")
+            self.assertEqual(self.reader.final_url, HOST + "/item/")
+        self.assertEqual(self.browser.read.call_count, 2)
+
+    def test_explicit_selection(self):
+        from trial import analyze, BeautifulSoup
+        options = [{"id": "a", "label": "Blue", "products": ["1"]},
+                   {"id": "b", "label": "Red", "products": ["2"]}]
+        cfg = dict(attributes={"5": dict(id="5", label="Color", options=options)},
+                   index={"1": {"5": "a"}, "2": {"5": "b"}}, sku={"1": "001", "2": "002"},
+                   productId="10", salesChannelCode="demo")
+
+        def extract():
+            html = ('<meta property="og:type" content="product"><h1>Test</h1>'
+                    '<main><select name="super_attribute[5]"></select></main>'
+                    f'<script>init({json.dumps(cfg)})</script>')
+            return analyze(BeautifulSoup(html, "html.parser"), "Demo", "demo.invalid")[1]
+        self.assertEqual(extract()[1]["options"], [["Color", "Red"]])
+        cfg["index"]["2"]["5"] = "a"
+        with self.assertRaises(ValueError):
+            extract()

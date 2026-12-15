@@ -1,8 +1,8 @@
 """Navegación con Playwright. El plan de fuentes lo construye Python."""
-import time
 from playwright.sync_api import Error, sync_playwright
 
 from catalog import DEMO
+from pacing import MIN_GAP, paced
 from sources import Source, allowed, extract, listing_url, plan_for
 
 CATALOG = "https://marca.invalid/catalogo"
@@ -38,11 +38,10 @@ class Browser:
         self.catalog_parser = None
         self.searches = {}
         self.fixtures = fixtures
-        self.pause = max(0 if fixtures is not None else 1, pause)
+        self.pause = max(0 if fixtures is not None else MIN_GAP, pause)
         self.retries = max(0, min(2, retries))
         self.parser = parser
         self.calls = 0
-        self.last = None
         self.browser = None
 
     def register_search(self, source):
@@ -79,10 +78,13 @@ class Browser:
         # La navegación no puede salir del destino autorizado por una redirección.
         response = route.fetch(max_redirects=0, timeout=15000)
         if 300 <= response.status < 400:
-            return route.fulfill(status=403, body="Redirección sin autorizar")
+            self.redirect = {"status": "redirect", "http": response.status,
+                             "location": response.headers.get("location", "")}
+            return route.fulfill(status=200, content_type="text/html", body="<html></html>")
         return route.fulfill(response=response)
 
     def _visit(self, url):
+        self.redirect = None
         if self.browser is None:
             self.pw = sync_playwright().start()
             try:
@@ -97,11 +99,13 @@ class Browser:
             page = context.new_page()
             page.set_default_timeout(18000)
             response = page.goto(url, wait_until="domcontentloaded")
+            if self.redirect:
+                return self.redirect
             if not response or page.url != url:
                 return {"status": "denied"}
             status = response.status
             if status in (401, 403, 407, 429) or response.headers.get("cf-mitigated") == "challenge":
-                return {"status": "blocked", "http": status}
+                return {"status": "blocked", "http": status, "retry_after": response.headers.get("retry-after")}
             if "text/html" not in response.headers.get("content-type", ""):
                 return {"status": "unsupported", "http": status}
             text = (page.title() + " " + page.locator("body").inner_text()[:3000]).casefold()
@@ -127,18 +131,21 @@ class Browser:
         finally:
             context.close()
 
+    def _attempt(self, url):
+        self.calls += 1
+        try:
+            return self._visit(url)
+        except Error:
+            return {"status": "temporary"}
+
     def read(self, url):
         if not allowed(url, self.urls):
             return {"status": "denied"}
         for attempt in range(self.retries + 1):
-            if self.last is not None:
-                time.sleep(max(0, self.pause * (1 + attempt) - (time.monotonic() - self.last)))
-            self.calls += 1
-            try:
-                result = self._visit(url)
-            except Error:
-                result = {"status": "temporary"}
-            self.last = time.monotonic()
+            if self.fixtures is None:
+                result = paced(url, self.pause * (1 + attempt), lambda: self._attempt(url))
+            else:
+                result = self._attempt(url)
             if result["status"] != "temporary":
                 break
         return {**result, "attempts": attempt + 1}
