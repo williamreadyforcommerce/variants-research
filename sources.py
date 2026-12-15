@@ -153,7 +153,7 @@ def extract(page, *, attributes=None, selector="table", identifiers=("Modelo", "
         for row in rows:
             if len(row) != len(headers):
                 return {"status": "schema_changed"}
-            records.append({"model": row[0], "ref": row[1], "method": "direct",
+            records.append({"model": row[0], "ref": row[1], "method": "direct", "format": "HTML",
                             "options": [list(pair) for pair in zip(headers[2:], row[2:])]})
     try:
         for raw in page.locator('script[type="application/ld+json"]').all_text_contents():

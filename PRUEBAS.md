@@ -1,4 +1,4 @@
-# Registro de validación de la versión 0.2.0
+# Registro de validación de la versión 0.2.1
 
 **Alcance.** Ensayo técnico con entradas y páginas ficticias. Ningún producto real fue investigado. La muestra se diseñó para comprobar comportamientos concretos, por lo que sus proporciones no estiman la calidad de una marca.
 
@@ -27,8 +27,8 @@ Se compararon las filas del archivo de salida con las tablas y declaraciones de 
 ## Comprobaciones ejecutadas
 
 - Python 3.12 con pandas 3.0.1 y Playwright 1.66.0. La verificación de las dependencias no detectó conflictos.
-- 34 pruebas automáticas, incluidas preservación de identificadores, límites, reintentos, redirección de decisiones no permitidas, conflictos, colisiones entre productos y rechazo de credenciales de API simuladas.
-- Navegación real de Chromium en páginas ficticias interceptadas localmente. La corrida limpia requirió siete lecturas de páginas y dieciséis decisiones simuladas. La segunda ejecución sobre el mismo estado recuperó los 15 productos sin nuevas consultas.
+- 40 pruebas automáticas. Los seis casos nuevos cubren perfil ausente, dominio incorrecto, identidad diferente, catálogo vacío, estructura no reconocible y recuperación tras un desafío. Se verificó que los fallos impiden consultar a la IA sobre productos, guardar SKU o emitir CSV.
+- Chromium abrió un catálogo ficticio y dos muestras. Reconoció la tabla de acabados y la ficha individual JSON-LD con color y talla. La investigación reutilizó la ficha ya abierta y requirió seis lecturas adicionales y dieciséis decisiones simuladas. La segunda ejecución recuperó los 15 productos sin nuevas consultas.
 - Interrupción mediante KeyboardInterrupt sobre la submuestra de 12 durante el noveno producto, después de guardar la decisión y antes de confirmar el producto. Ocho completados se recuperaron directamente. El noveno reutilizó las respuestas persistidas. El CSV reanudado fue idéntico byte por byte al de una corrida limpia. SQLite superó su comprobación de integridad.
 - Se comprobó que modificar las instrucciones invalida las decisiones previas aunque se mantenga la misma etiqueta de versión. SQLite guarda la huella y la copia de las reglas aplicadas.
 - En otra prueba, la sesión real de ChatGPT procesó dos productos ficticios con Playwright. Solicitó consultar el modelo M-10 y confirmó las dos fichas sin un grupo declarado. En M-15 confirmó únicamente las dos combinaciones de tres opciones. Se procesaron cinco páginas locales y tres decisiones reales, sin clave de API.

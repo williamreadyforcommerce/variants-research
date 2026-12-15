@@ -17,6 +17,8 @@ from review import Codex, collect, decision, simulated, validate
 from sources import Source, listing_url, plan_for, structured
 
 PRODUCT = Product("0001", "Marca Demo", "M", "", "R1")
+APPROVAL = ({"status": "approved", "brand": PRODUCT.brand, "methods": ["direct"],
+             "options": ["Color"], "samples": []}, {})
 
 
 def row(ref, options, method="direct", **fields):
@@ -153,12 +155,14 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("Allow 8", after)
         self.assertNotIn("Allow 8", engine.run.call_args.args[0])
 
-    def test_rule_change_invalidates_decisions(self):
+    @patch("pipeline.inspect_site", return_value=APPROVAL)
+    def test_rule_change_invalidates_decisions(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "rules.json"
             policy = load_rules()
             source.write_text(json.dumps(policy))
             b = Mock()
+            b.site = {}
             b.read.return_value = {"status": "ok", "rows": [row("R1", [["Color", "Black"]]),
                                                               row("R2", [["Color", "White"]])]}
             reviewer = Mock(side_effect=simulated)
@@ -183,7 +187,8 @@ class MemoryTests(unittest.TestCase):
         products = sample(DEMO / "products.csv", "Marca Demo", 15)
         with tempfile.TemporaryDirectory() as tmp, Browser(FIXTURES, fixtures=FIXTURES, pause=0) as b:
             final = run(products, demo_sources, b, simulated, tmp, demo_revision())
-            self.assertEqual((final["rows"], b.calls), (14, 7))
+            self.assertEqual((final["rows"], b.calls), (14, 9))
+            self.assertEqual(final["site"]["methods"], ["direct", "model"])
             self.assertIn("0016", final["groups"]["review"])
             with final["csv"].open(encoding="utf-8", newline="") as fp:
                 records = list(csv.reader(fp))[1:]
@@ -195,6 +200,7 @@ class MemoryTests(unittest.TestCase):
                 self.assertEqual(methods, {"direct": 12, "model": 2})
                 self.assertIn("3 opciones", db.execute("SELECT reason FROM products WHERE sku='0016'").fetchone()[0])
                 for request, in db.execute("SELECT request FROM cache WHERE kind='decision'"):
+                    self.assertEqual(json.loads(request)["official_site"]["formats"], ["HTML", "JSON-LD"])
                     self.assertEqual(json.loads(request)["rules"], load_rules())
                 data = db.execute("SELECT ref,evidence FROM variants WHERE method='model' ORDER BY ref").fetchall()
                 self.assertEqual([r[0] for r in data], ["010-NS", "010-WL"])
@@ -229,7 +235,8 @@ class ProfileTests(unittest.TestCase):
             pilot(self.path, "Marca Demo", 10, profile_path=self.root / "absent.json")
         engine.assert_not_called()
 
-    def test_configured_pilot_with_fake_sources_and_ai(self):
+    @patch("pipeline.inspect_site", return_value=APPROVAL)
+    def test_configured_pilot_with_fake_sources_and_ai(self, _):
         profile_path = self.root / "profile.json"
         profile_path.write_text(json.dumps(self.profile))
         def read(url):
@@ -238,6 +245,7 @@ class ProfileTests(unittest.TestCase):
             return {"status": "ok", "rows": [dict(row(ref, [["Voltage", "12 V"]]), model=model),
                                                dict(row(ref + "-B", [["Voltage", "24 V"]]), model=model)]}
         with patch("main.Browser") as browser, patch("main.Codex", return_value=simulated):
+            browser.return_value.__enter__.return_value.site = {}
             browser.return_value.__enter__.return_value.read.side_effect = read
             final = pilot(self.path, "Marca Demo", 10, profile_path=profile_path, output=self.root)
         self.assertEqual(final["rows"], 20)

@@ -12,7 +12,10 @@ DETAIL = "https://marca.invalid/productos/serie-10-negro"
 SEARCH = "https://marca.invalid/buscar?modelo=M-10"
 SIBLING = "https://marca.invalid/productos/serie-10-blanco"
 OTHER = "https://marca.invalid/productos/serie-100"
+DEMO_SITE = {"catalog": "https://marca.invalid/", "brand_selector": "h1",
+             "product_selector": "a.producto", "product_prefix": "/productos/"}
 FIXTURES = {CATALOG: "catalog.html", BLOCKED: "blocked.html", SECONDARY: "secondary.html",
+            DEMO_SITE["catalog"]: "inicio.html", "https://marca.invalid/productos/grupo": "grupo.html",
             DETAIL: "negro.html", SEARCH: "search.html", SIBLING: "blanco.html", OTHER: "otro.html"}
 
 
@@ -29,8 +32,10 @@ def demo_sources(product):
 
 
 class Browser:
-    def __init__(self, urls, *, fixtures=None, pause=2.0, retries=1, parser=extract):
+    def __init__(self, urls, *, fixtures=None, pause=2.0, retries=1, parser=extract, site=None):
         self.urls = set(urls)
+        self.site = DEMO_SITE if fixtures is FIXTURES and site is None else site
+        self.catalog_parser = None
         self.searches = {}
         self.fixtures = fixtures
         self.pause = max(0 if fixtures is not None else 1, pause)
@@ -102,6 +107,8 @@ class Browser:
             if status >= 400:
                 return {"status": "temporary" if status in (502, 503, 504) else "unavailable",
                         "http": status}
+            if self.catalog_parser and url == self.site["catalog"]:
+                return {**self.catalog_parser(page), "http": status}
             if url in self.searches:
                 search = self.searches[url]
                 links = page.locator(search.selector).evaluate_all(

@@ -1,8 +1,9 @@
 {
-  "version": "1.0",
+  "version": "1.1",
   "min_options": 1,
   "max_options": 3,
   "instructions": [
+    "Antes de investigar cualquier SKU exige la validación del catálogo oficial de la marca. Usa el resumen official_site para interpretar cómo presenta los productos. La muestra del sitio orienta la búsqueda y nunca demuestra por sí sola una variante del SKU actual.",
     "Investiga primero la ficha oficial de la marca. Si reúne las variantes del producto, usa sus referencias y sus combinaciones explícitas. Este es el método directo.",
     "Si no aparece el grupo en la ficha, pide la búsqueda oficial por modelo. Varias fichas independientes pueden ser variantes si coinciden la marca y el modelo exactos. Exige una referencia propia y atributos explícitos en cada ficha. Descarta modelos parecidos, accesorios y productos solo compatibles.",
     "Interpreta cada atributo de variación como un par Variant Option y Variant Value. Por ejemplo, Color y Black. Toda variante del grupo debe tener las mismas opciones y un único valor por opción. El grupo admite de una a tres opciones. Puede haber más de tres variantes o valores.",

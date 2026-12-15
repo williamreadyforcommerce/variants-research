@@ -1,6 +1,12 @@
 {
   "brand": "Marca Demo",
   "approved_pilot": false,
+  "official_site": {
+    "catalog": "https://marca.invalid/",
+    "brand_selector": "h1",
+    "product_selector": "a.producto",
+    "product_prefix": "/productos/"
+  },
   "reviewer": "codex-chatgpt",
   "delimiter": ",",
   "columns": {

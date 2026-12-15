@@ -5,6 +5,8 @@ from review import Codex, validate
 
 def main():
     context = {
+        "official_site": {"brand": "Marca Demo", "status": "approved", "formats": ["JSON-LD"],
+                          "methods": ["model"], "options": ["Color"]},
         "brand": "Marca Demo", "model": "M-10", "model_checked": True, "rules": load_rules(),
         "facts": [{"id": key + "-r0", "source": key, "kind": "variant", "method": "model",
                    "model": "M-10", "brand": "Marca Demo", "family": "Familia M-10",

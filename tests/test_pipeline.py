@@ -15,6 +15,8 @@ from review import Codex, collect, decision, simulated, validate
 
 FILE = DEMO / "products.csv"
 BRAND = "Marca Demo"
+APPROVAL = ({"status": "approved", "brand": BRAND, "methods": ["direct"],
+             "options": ["Color"], "samples": []}, {})
 P = Product("0001", BRAND, "M-01", "00001")
 
 
@@ -131,9 +133,11 @@ class BrowserTests(unittest.TestCase):
             b.read(CATALOG)
             self.assertEqual(b.calls, expected)
 
-    def test_official_first_and_blocked_fallback(self):
+    @patch("pipeline.inspect_site", return_value=APPROVAL)
+    def test_official_first_and_blocked_fallback(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             browser = Mock()
+            browser.site = {}
             browser.read.side_effect = [{"status": "blocked"}, {"status": "ok", "rows": [],
                                                                   "notes": ["M-01 | Configuración única"]}]
             plan = lambda p: [Source(BLOCKED), Source(SECONDARY, "secondary")]
@@ -146,10 +150,12 @@ class BrowserTests(unittest.TestCase):
 
 
 class ResumeTests(unittest.TestCase):
-    def test_duplicate_ref_between_products(self):
+    @patch("pipeline.inspect_site", return_value=APPROVAL)
+    def test_duplicate_ref_between_products(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             second = Product("0002", BRAND, "M-02", "")
             browser = Mock()
+            browser.site = {}
             browser.read.return_value = {"status": "ok", "notes": [], "rows": [
                 record(model, ref, color, "S") for model in [P.model, second.model]
                 for ref, color in [("A", "Rojo"), ("B", "Azul")]]}
@@ -157,9 +163,11 @@ class ResumeTests(unittest.TestCase):
             self.assertEqual(result["groups"]["review"], ["0001", "0002"])
             self.assertEqual(result["rows"], 0)
 
-    def test_interrupted_external_call_not_repeated(self):
+    @patch("pipeline.inspect_site", return_value=APPROVAL)
+    def test_interrupted_external_call_not_repeated(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             browser = Mock()
+            browser.site = {}
             browser.read.side_effect = KeyboardInterrupt()
             with self.assertRaises(KeyboardInterrupt):
                 run([P], demo_sources, browser, simulated, tmp, "test")
@@ -188,7 +196,7 @@ class ResumeTests(unittest.TestCase):
             self.assertEqual([row[2] for row in rows[1:]], ["001-AM", "001-RS", "007-BL", "007-BS",
                                                             "009-NL", "009-NS", "010-NS", "010-WL"])
             self.assertEqual(len(rows), 9)
-            self.assertEqual(b.calls, 7)
+            self.assertEqual(b.calls, 9)
             spy = Mock(side_effect=simulated)
             with self.assertRaises(KeyboardInterrupt):
                 run(products, demo_sources, b, spy, root, revision, checkpoint=interrupt)
@@ -196,15 +204,15 @@ class ResumeTests(unittest.TestCase):
             resumed = run(products, demo_sources, b, spy, root, revision)
             self.assertEqual(resumed["csv"].read_bytes(), clean["csv"].read_bytes())
             self.assertEqual(resumed["stats"]["resumed"], 8)
-            self.assertEqual(resumed["stats"]["page"], 4)
+            self.assertEqual(resumed["stats"]["page"], 3)
             self.assertEqual(spy.call_count, 13)
-            self.assertEqual(b.calls, 14)
+            self.assertEqual(b.calls, 18)
             repeated = run(products, demo_sources, b, spy, root, revision)
             self.assertEqual(repeated["stats"], {"page": 0, "decision": 0, "hits": 0, "resumed": 12})
             self.assertEqual(spy.call_count, 13)
             with closing(sqlite3.connect(resumed["db"])) as db:
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
-                self.assertEqual(db.execute("SELECT count(*) FROM cache").fetchone()[0], 20)
+                self.assertEqual(db.execute("SELECT count(*) FROM cache").fetchone()[0], 21)
                 self.assertEqual(db.execute("SELECT count(*) FROM variants").fetchone()[0], 8)
                 self.assertIn("challenge", db.execute("SELECT reason FROM products WHERE sku='0004'").fetchone()[0])
 

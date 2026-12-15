@@ -7,13 +7,18 @@ from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from brand import inspect_site
 from catalog import digest, output_row, write_csv
 from policy import FILE, load_rules
 from sources import Source
 from review import collect, validate
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS brand_validation (
+  id INTEGER PRIMARY KEY, status TEXT NOT NULL, report TEXT NOT NULL,
+  checked_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS policy (
   fingerprint TEXT PRIMARY KEY, version TEXT NOT NULL, snapshot TEXT NOT NULL
 );
@@ -59,7 +64,7 @@ def cached(db, kind, request, obtain, stats):
     return key, response
 
 
-def evaluate(db, product, sources, browser, reviewer, stats, trace, rules):
+def evaluate(db, product, sources, browser, reviewer, stats, trace, rules, site):
     if not sources or sources[0].kind != "official" or sources[0].stage != "detail":
         return "review", "Sin ficha oficial configurada", []
     if len({s.url for s in sources}) != len(sources) or len(sources) > 6:
@@ -113,7 +118,7 @@ def evaluate(db, product, sources, browser, reviewer, stats, trace, rules):
         context = {"brand": product.brand, "model": product.model, "part": product.part,
                    "sources": consulted, "facts": facts, "available": permitted,
                    "actions": {k: available[k].stage for k in permitted},
-                   "model_checked": model_checked, "rules": rules}
+                   "model_checked": model_checked, "rules": rules, "official_site": site}
         ai_key, reply = cached(db, "decision", context, lambda: reviewer(context), stats)
         trace.append({"decision": ai_key})
         status, reason, rows = validate(context, reply)
@@ -149,7 +154,9 @@ def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None
     version = getattr(reviewer, "version", None)
     reviewer_key = version if isinstance(version, str) else "offline"
     plans = [planner(product) for product in products]
-    scope = digest([VERSION, revision, reviewer_key, digest(rules), [asdict(p) for p in products],
+    if not products or len({p.brand for p in products}) != 1:
+        raise ValueError("Se requiere una sola marca por investigación.")
+    scope = digest([VERSION, revision, browser.site, reviewer_key, digest(rules), [asdict(p) for p in products],
                     [[asdict(s) for s in plan] for plan in plans]])
     folder = Path(root) / scope
     folder.mkdir(parents=True, exist_ok=True)
@@ -161,13 +168,30 @@ def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None
         with db:
             db.execute("INSERT OR IGNORE INTO policy VALUES (?,?,?)",
                        (digest(rules), rules["version"], encode(rules)))
+        previous = db.execute("SELECT report FROM brand_validation ORDER BY id DESC LIMIT 1").fetchone()
+        report = json.loads(previous[0]) if previous else {}
+        if report.get("status") != "approved":
+            report, pages = inspect_site(browser, products[0].brand, plans)
+            with db:
+                db.execute("INSERT INTO brand_validation(status,report) VALUES (?,?)",
+                           (report["status"], encode(report)))
+                for url, page in pages.items():
+                    request = {"url": url}
+                    db.execute("INSERT OR IGNORE INTO cache(key,kind,request,response) VALUES (?,?,?,?)",
+                               (digest(["page", request]), "page", encode(request), encode(page)))
+            if report["status"] != "approved":
+                raise ValueError(f"Marca en revisión. {report['reason']} Registro en {folder / 'estado.sqlite3'}")
+        site = {key: report[key] for key in ("brand", "status", "methods", "options")}
+        site["formats"] = sorted({layout["format"] for p in report["samples"] for layout in p["layouts"]})
+        logging.info("Catálogo verificado para %s. Métodos %s. Opciones %s",
+                     site["brand"], site["methods"], site["options"])
         for product, plan in zip(products, plans, strict=True):
             if db.execute("SELECT 1 FROM products WHERE sku=?", (product.sku,)).fetchone():
                 stats["resumed"] += 1
                 continue
             trace = []
             try:
-                result = evaluate(db, product, plan, browser, reviewer, stats, trace, rules)
+                result = evaluate(db, product, plan, browser, reviewer, stats, trace, rules, site)
             except Uncertain as exc:
                 result = "review", str(exc), []
             if checkpoint:
@@ -187,5 +211,5 @@ def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None
             raise RuntimeError("El total de resultados no cuadra. Se omite la exportación.")
         write_csv(target, [output_row(sku, model, ref, json.loads(opts))
                            for sku, model, ref, opts in records])
-        return {"groups": groups, "rows": len(records), "stats": stats, "csv": target,
+        return {"groups": groups, "rows": len(records), "stats": stats, "csv": target, "site": report,
                 "db": folder / "estado.sqlite3"}

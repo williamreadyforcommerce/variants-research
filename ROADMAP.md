@@ -34,6 +34,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 ## 02. Definir la memoria de investigación
 
+**Regla previa de marca, versión 1.1.** Antes de investigar SKU, abrir el catálogo oficial autorizado, contrastar el nombre de marca y analizar hasta tres fichas enlazadas. Registrar formatos, métodos y opciones en SQLite. Ante un fallo, detener la marca antes de generar un CSV. La comprobación técnica con ejemplos ficticios está cubierta. La validación del primer fabricante corresponde a la etapa 06.
+
 - [x] Guardar las reglas iniciales en reglas/variantes.json y enviarlas antes de los datos de la web en cada consulta a la IA.
 - [x] Separar la extracción directa de la investigación por modelo en fichas independientes. Consultar fuentes oficiales antes de las secundarias autorizadas.
 - [x] Exigir de una a tres opciones por grupo con un valor individual por opción en cada referencia. Admitir más de tres valores de la misma opción y rechazar cuatro dimensiones.

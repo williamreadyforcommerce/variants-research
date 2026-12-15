@@ -1,6 +1,6 @@
 # Variantes de Apollo
 
-**Versión 0.2.0 · Motor de investigación preparado para pruebas.** Las dos rutas de extracción, las reglas persistentes y el CSV de ensayo se han comprobado con datos ficticios. El export local, la marca, los sitios, los SKU nuevos y el formato de importación del PIM quedan pendientes. El programa no consulta Drive ni escribe en el PIM.
+**Versión 0.2.1 · Validación previa del sitio oficial.** El flujo se ha comprobado con datos ficticios. El export local, la marca, los sitios, los SKU nuevos y el formato de importación del PIM quedan pendientes. El programa no consulta Drive ni escribe en el PIM.
 
 [Reglas de variantes](reglas/variantes.json) · [Propuesta técnica](PROPUESTA.md) · [Roadmap de implementación](ROADMAP.md) · [Resultados de las pruebas](PRUEBAS.md)
 
@@ -31,6 +31,14 @@ Al finalizar se muestra el resumen y la ruta a `runs/<huella>/`. Allí quedan do
 - **estado.sqlite3** conserva `policy` con el texto, la versión y la huella SHA-256 de las reglas, `products` con el estado, el motivo y la secuencia de consultas, `cache` con solicitudes y respuestas de página o decisión y `variants` con los valores aceptados antes del control de colisiones. El CSV incluye únicamente productos cuyo estado final sea `confirmed`.
 
 Para reanudar, repetir el mismo comando. Si cambia el conjunto de productos, el código de validación, las fuentes o el perfil de la prueba, se usa otra carpeta. En esta versión la caché se comparte dentro del mismo alcance. Una llamada interrumpida sin respuesta persistida queda en revisión para impedir una repetición accidental. Ejecutar una sola instancia por carpeta.
+
+## Antes del primer SKU
+
+El responsable identifica el dominio oficial en el perfil local. La comprobación técnica parte de esa autorización y no certifica por sí sola la propiedad del dominio. En `official_site`, configurar `catalog` con la URL HTTPS del catálogo, `brand_selector` con el selector del texto de marca, `product_selector` con el de los enlaces de producto y `product_prefix` con el directorio autorizado. El catálogo puede ser la portada si contiene los enlaces.
+
+Playwright contrasta la marca y abre hasta tres fichas distintas del mismo origen. Debe encontrar al menos una y reconocer en cada muestra modelo, referencia y estructura de presentación. Distingue tablas HTML, grupos JSON-LD y fichas individuales. Entrega a la IA un resumen de métodos y opciones observados. Cada SKU sigue necesitando evidencia propia.
+
+Una marca diferente, una fuente oficial de otro dominio, un catálogo vacío, un bloqueo o una ficha no interpretable detienen el lote antes de las consultas por SKU y de la exportación. Consultar `SELECT checked_at,status,report FROM brand_validation ORDER BY id DESC` en el SQLite indicado. Un nuevo intento repite una comprobación fallida. Al reanudar el mismo lote validado se reutilizan la aprobación y las fichas leídas. Cambiar el perfil o las reglas inicia otra comprobación.
 
 ## Cómo se aplican las reglas
 

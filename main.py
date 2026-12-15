@@ -48,7 +48,7 @@ def pilot(path, brand, limit, *, profile_path=PROFILE, output=ROOT / "runs"):
     urls = {source.url for product in products for source in planner(product)}
     parser = partial(extract, attributes=attributes, selector=config.get("table", "table"),
                      identifiers=identifiers)
-    with Browser(urls, parser=parser, pause=float(config.get("pause", 2)),
+    with Browser(urls, parser=parser, site=profile.get("official_site"), pause=float(config.get("pause", 2)),
                  retries=int(config.get("retries", 1))) as browser:
         return run(products, planner, browser, Codex(), output, revision(profile))
 
@@ -81,7 +81,8 @@ def main(argv=None):
         ids = result["groups"][key]
         print(f"{label} ({len(ids)})  {', '.join(ids)}")
     stats = result["stats"]
-    print(f"{result['rows']} filas de prueba · {stats['page']} páginas nuevas · "
+    print(f"Sitio oficial validado con {len(result['site']['samples'])} fichas de muestra.")
+    print(f"{result['rows']} filas de prueba · {stats['page']} páginas nuevas de investigación · "
           f"{stats['decision']} decisiones nuevas · {stats['resumed']} recuperados")
     print(result["csv"])
     print(result["db"])
