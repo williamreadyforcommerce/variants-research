@@ -15,7 +15,7 @@ Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. La fase 5
 - [x] Arranque con `npm run variants-research`, usando el entorno Python existente y sin dependencias Node adicionales.
 - [x] Panel con inventario de `files/`, informes vinculados, historial de marcas y estado local de los lotes.
 - [x] Guía por intención en español con la sesión ChatGPT de Codex CLI y respuesta JSON validada; ejecución por acciones del motor.
-- [x] Menú sin IA, consulta de resultados, lectura del roadmap y contexto breve persistente en `runs/portal/`.
+- [x] Menú sin IA, consulta de resultados, lectura del roadmap y contexto breve persistente en `runs/state/portal/`.
 - [x] Distinguir singles elegibles, familias existentes y pilotos CSV configurados; reutilizar evidencia compatible sin ampliar el lote autorizado.
 - [ ] Aceptar el flujo conversacional con los archivos reales y completar la preparación del piloto. El portal no cambia los requisitos de las fases 5–8.
 
@@ -61,6 +61,12 @@ Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. La fase 5
 - [x] Guardar revisiones con responsable, fecha y huella; invalidarlas si cambia la propuesta/evidencia. No ampliar la muestra al consultar revisiones.
 - [ ] Ejecutar la muestra real con métricas y auditar el 100 % mediante la revisión guiada; corregir omisiones y falsos positivos encontrados.
 - [ ] Completar contrato PIM y regla de SKU, preparar salida final validada y después habilitar lote completo por bloques.
+
+### Estructura del proyecto (0.2.9)
+
+- [x] Mover el código al paquete `variants_research/`, dividir el portal en estado, terminal y bloqueo, y centralizar rutas y escritura JSON atómica.
+- [x] Organizar `runs/` por función y archivar las corridas superadas. El alcance de un export ya no cambia al formatear o mover código.
+- [x] Añadir Ruff y conectar el lanzador npm al paquete.
 
 Los porcentajes delimitan etapas del plan. No miden el avance real. El responsable del catálogo decide las reglas de negocio. Desarrollo implementa y registra resultados. Durante el piloto ambos contrastan la evidencia.
 
@@ -206,6 +212,7 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - **0.2.6** · Contrato Action, filas originales intactas, traslados entre parents, copia Excel, selección exacta y reintentos explícitos.
 - **0.2.7** · Single convertido como parent Re-Create, traslado de core a primera hija y muestra técnica fija con reanudación.
 - **0.2.8** · Status propio del programa, medición persistente de corridas y revisión guiada con decisiones vinculadas a evidencia/propuesta.
+- **0.2.9** · Paquete Python, `runs/` organizado por función, identidad estable de los exports y linter.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

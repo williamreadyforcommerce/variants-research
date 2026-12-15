@@ -152,8 +152,6 @@ def snapshot(root=ROOT):
                 else:
                     entry["capability"] = "Ensayo individual XLSX"
                     report_path = evidence_dir(root / "runs", digest(item)[:16]) / "informe.json"
-                    if not report_path.is_file():
-                        report_path = root / "runs" / digest(item)[:16] / "informe.json"
                     report = read_json(report_path) if report_path.is_file() else None
                     # La identidad completa debe coincidir, no solo el nombre del archivo.
                     if isinstance(report, dict) and report.get("product") == item:
@@ -258,9 +256,7 @@ def snapshot(root=ROOT):
         except (OSError, ValueError, TypeError, KeyError, BadZipFile, csv.Error):
             pass  # Otros formatos conservan las acciones y el diagnóstico del lector anterior.
         state["files"].append(entry)
-    batches = list((root / "runs" / "batches").glob("*/estado.sqlite3"))
-    batches += list((root / "runs").glob("*/estado.sqlite3"))
-    for path in sorted(batches):
+    for path in sorted((root / "runs" / "batches").glob("*/estado.sqlite3")):
         try:
             with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
                 counts = dict(db.execute("SELECT status,count(*) FROM products GROUP BY status"))
@@ -271,8 +267,6 @@ def snapshot(root=ROOT):
         except sqlite3.Error as exc:
             state["warnings"].append(f"No se pudo leer {relative(path, root)}: {exc}")
     discovery = cache_dir(root / "runs") / "discovery.sqlite3"
-    if not discovery.is_file():
-        discovery = root / "runs/discovery.sqlite3"
     if discovery.is_file():
         try:
             with closing(sqlite3.connect(discovery.resolve().as_uri() + "?mode=ro", uri=True)) as db:
@@ -283,10 +277,7 @@ def snapshot(root=ROOT):
         except (sqlite3.Error, ValueError, AttributeError) as exc:
             state["warnings"].append(f"Historial de marcas ilegible: {exc}")
     try:
-        roadmap = root / "docs" / "ROADMAP.md"
-        if not roadmap.is_file():
-            roadmap = root / "ROADMAP.md"
-        text = roadmap.read_text(encoding="utf-8")
+        text = (root / "docs" / "ROADMAP.md").read_text(encoding="utf-8")
         state["roadmap"] = [line[6:] for line in text.splitlines() if line.startswith("- [ ] ")]
     except OSError:
         state["warnings"].append("ROADMAP.md no disponible")
@@ -322,7 +313,7 @@ def interpret(engine, message, state, actions, history):
 def command(action, root=ROOT):
     """Construye argv desde el registro local; ninguna orden procede del modelo."""
     kind = action["kind"]
-    args = [sys.executable, "-u", str(root / "main.py")]
+    args = [sys.executable, "-u", "-m", "variants_research.main"]
     if kind == "demo":
         return args + ["--input", str(root / "demo/products.csv"), "--brand=Marca Demo", "--limit=15"]
     if kind == "brand":

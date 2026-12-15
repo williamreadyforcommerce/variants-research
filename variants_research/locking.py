@@ -1,6 +1,6 @@
 """Bloqueos de proceso liberados por el SO, incluso después de una interrupción."""
 import os
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 
 from .paths import portal_dir
@@ -36,11 +36,5 @@ def file_lock(path):
 
 @contextmanager
 def portal_lock(root):
-    runs = Path(root) / "runs"
-    legacy = runs / "portal/session.lock"
-    with ExitStack() as stack:
-        # Compatibilidad durante la migración: respetar también una instancia anterior.
-        if legacy.is_file():
-            stack.enter_context(file_lock(legacy))
-        stack.enter_context(file_lock(portal_dir(runs) / "session.lock"))
+    with file_lock(portal_dir(Path(root) / "runs") / "session.lock"):
         yield

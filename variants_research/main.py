@@ -18,7 +18,6 @@ from .sources import Source, extract, plan_for
 ROOT = DEMO.parent
 PROFILE = ROOT / "local" / "profile.json"
 
-
 logger = logging.getLogger(__name__)
 
 

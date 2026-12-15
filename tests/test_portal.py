@@ -12,6 +12,7 @@ from openpyxl import Workbook
 
 from variants_research.catalog import digest
 from variants_research.locking import portal_lock
+from variants_research.paths import evidence_files
 from variants_research.portal import Portal
 from variants_research.portal_state import ai_context, command, interpret, snapshot
 from variants_research.review import Codex, codex_binary
@@ -24,7 +25,8 @@ class PortalTests(unittest.TestCase):
         self.root = Path(temp.name)
         (self.root / "files").mkdir()
         (self.root / "runs").mkdir()
-        (self.root / "ROADMAP.md").write_text("- [x] Listo\n- [ ] Piloto pendiente\n", encoding="utf-8")
+        (self.root / "docs").mkdir()
+        (self.root / "docs/ROADMAP.md").write_text("- [x] Listo\n- [ ] Piloto pendiente\n", encoding="utf-8")
 
     def xlsx(self, name="01.xlsx", count=1, options=False):
         path = self.root / "files" / name
@@ -50,8 +52,8 @@ class PortalTests(unittest.TestCase):
     def test_confirmed_input_offers_saved_result_and_export_without_research(self):
         self.xlsx()
         item = {"Brands": "Marca", "Part Numbers": "REF01", "SKU": "0000", "Title": "Producto"}
-        folder = self.root / "runs" / digest(item)[:16]
-        folder.mkdir()
+        folder = self.root / "runs/evidence" / digest(item)[:16]
+        folder.mkdir(parents=True)
         (folder / "informe.json").write_text(json.dumps({"product": item, "status": "confirmed"}))
         state, actions = snapshot(self.root)
         self.assertEqual(state["files"][0]["status"], "confirmed")
@@ -94,10 +96,17 @@ class PortalTests(unittest.TestCase):
             command({"kind": "shell"}, self.root)
         argv = command({"kind": "brand", "brand": "Marca; echo hola"}, self.root)
         self.assertEqual(argv[-1], "--brand=Marca; echo hola")
+        self.assertEqual(argv[2:4], ["-m", "variants_research.main"])
+
+    def test_archived_evidence_is_not_reused(self):
+        folder = self.root / "runs/archive/old"
+        folder.mkdir(parents=True)
+        (folder / "informe.json").write_text("{}")
+        self.assertEqual(evidence_files(self.root / "runs"), [])
 
     def test_database_inventory_is_readonly_and_handles_bad_database(self):
-        folder = self.root / "runs/batch"
-        folder.mkdir()
+        folder = self.root / "runs/batches/batch"
+        folder.mkdir(parents=True)
         path = folder / "estado.sqlite3"
         with closing(sqlite3.connect(path)) as db, db:
             db.execute("CREATE TABLE products(status)")
@@ -137,8 +146,8 @@ class PortalTests(unittest.TestCase):
         facts = [dict(kind="variant", brand="Marca", model="M", ref=ref, id=ref,
                       options=[["Color", color]], method="direct", source="s")
                  for ref, color in [("REF01", "White"), ("REF02", "Black")]]
-        folder = self.root / "runs/confirmed"
-        folder.mkdir()
+        folder = self.root / "runs/evidence/confirmed"
+        folder.mkdir(parents=True)
         (folder / "informe.json").write_text(json.dumps({"status": "confirmed",
             "evidence": {"brand": "Marca", "part": "REF01", "model": "M", "facts": facts, "sources": []},
             "decision": decision("confirmed", "Test", ["REF01", "REF02"])}))

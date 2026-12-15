@@ -8,7 +8,7 @@ Desde la raíz del proyecto:
 npm run variants-research
 ```
 
-El lanzador usa automáticamente el Python de `.venv`. No necesita `npm install` ni dependencias Node adicionales. Se requiere Node 18 o posterior y el entorno Python descrito en Instalación. También admite `npm run portal` o `python portal.py` con el entorno activado.
+El lanzador usa automáticamente el Python de `.venv`. No necesita `npm install` ni dependencias Node adicionales. Se requiere Node 18 o posterior y el entorno Python descrito en Instalación. También admite `npm run portal` o `python -m variants_research.portal` con el entorno activado.
 
 El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marcas, los informes vinculados y los lotes guardados. Después puedes escribir, por ejemplo:
 
@@ -30,12 +30,12 @@ Comandos dentro del portal:
 | `menú` | Elegir una acción disponible por número sin consultar la IA |
 | `estado` | Actualizar archivos, informes y contadores de lotes |
 | `resultados` | Consultar informes locales, incluso de entradas que ya no están en `files/` |
-| `roadmap` | Leer los pendientes reales de `ROADMAP.md` |
+| `roadmap` | Leer los pendientes reales de `docs/ROADMAP.md` |
 | `sesión` | Volver a comprobar la conexión con ChatGPT |
 | `ayuda` | Consultar capacidades y límites |
 | `salir` | Cerrar el portal |
 
-La navegación local no consume cuota. Cada instrucción libre se interpreta con la sesión de Codex/ChatGPT y la investigación también consume su uso disponible. El portal envía nombres de archivos, marcas, recuentos, estado resumido, la petición y hasta ocho mensajes recientes; no envía filas ni SKU internos para decidir qué acción ejecutar. La investigación conserva el tratamiento de datos documentado para el motor. El historial breve del portal queda en `runs/portal/session.json`, excluido de Git. No hereda esta conversación de ChatGPT: reconstruye el contexto con archivos, resultados y su propio historial.
+La navegación local no consume cuota. Cada instrucción libre se interpreta con la sesión de Codex/ChatGPT y la investigación también consume su uso disponible. El portal envía nombres de archivos, marcas, recuentos, estado resumido, la petición y hasta ocho mensajes recientes; no envía filas ni SKU internos para decidir qué acción ejecutar. La investigación conserva el tratamiento de datos documentado para el motor. El historial breve del portal queda en `runs/state/portal/session.json`, excluido de Git. No hereda esta conversación de ChatGPT: reconstruye el contexto con archivos, resultados y su propio historial.
 
 **Conexión de la suscripción.** Se reutiliza la autenticación guardada de Codex CLI con ChatGPT. Se comprueba `login status`, se rechaza el acceso por clave API y se excluyen del proceso las variables de claves API y tokens de acceso. La interfaz no copia credenciales. La [autenticación oficial de Codex](https://developers.openai.com/codex/auth) admite acceso por suscripción y [`codex exec`](https://developers.openai.com/codex/noninteractive) permite respuestas con esquema JSON para scripts.
 
@@ -55,11 +55,11 @@ npm run variants-research -- --status
 npm run variants-research -- --offline
 ```
 
-`Ctrl+C` cierra el portal e interrumpe el motor activo. El piloto recupera los productos persistidos al repetir la misma operación y el mismo alcance, incluidos los que quedaron en revisión: no los vuelve a investigar automáticamente. El ensayo individual reutiliza páginas y decisiones vigentes y puede repetir consultas al caducar la caché. Los bloqueos del sitio mantienen sus pausas. Solo puede abrirse un portal por proyecto a la vez; no ejecutes en paralelo `main.py` sobre la misma corrida.
+`Ctrl+C` cierra el portal e interrumpe el motor activo. El piloto recupera los productos persistidos al repetir la misma operación y el mismo alcance, incluidos los que quedaron en revisión: no los vuelve a investigar automáticamente. El ensayo individual reutiliza páginas y decisiones vigentes y puede repetir consultas al caducar la caché. Los bloqueos del sitio mantienen sus pausas. Solo puede abrirse un portal por proyecto a la vez; no ejecutes en paralelo `variants_research.main` sobre la misma corrida.
 
 La IA devuelve un identificador de acción; Python valida el esquema y construye los argumentos a partir del registro local. La guía no recibe herramientas de shell ni genera comandos ejecutables. Todas las salidas siguen siendo archivos de prueba, sin importación al PIM.
 
-El programa investiga referencias en sitios oficiales y prepara familias de Apollo en un CSV de prueba. El ensayo individual confirmó dos variantes en una ficha Magento. El piloto de 10 a 20 productos y la validación del CSV con el PIM siguen pendientes. [Estado del proyecto](ROADMAP.md)
+El programa investiga referencias en sitios oficiales y prepara familias de Apollo en un CSV de prueba. El ensayo individual confirmó dos variantes en una ficha Magento. El piloto de 10 a 20 productos y la validación del CSV con el PIM siguen pendientes. [Estado del proyecto](docs/ROADMAP.md)
 
 ## Export mixto: singles, parents y reorganización sin pérdida
 
@@ -78,17 +78,17 @@ En el portal puedes escribir «Analiza el primer producto del primer archivo», 
 Equivalentes directos, usando la ruta de tu archivo:
 
 ```powershell
-python main.py --input "files/export.csv" --inspect-export
-python main.py --input "files/export.csv" --reconcile-export
-python main.py --input "files/export.csv" --investigate-export --slug "slug-exacto"
-python main.py --input "files/export.xlsx" --investigate-export --product-number 1
-python main.py --input "files/export.xlsx" --investigate-export --product-number 1 --refresh
-python main.py --input "files/export.xlsx" --investigate-export --product-number 1 --retry-review
+python -m variants_research.main --input "files/export.csv" --inspect-export
+python -m variants_research.main --input "files/export.csv" --reconcile-export
+python -m variants_research.main --input "files/export.csv" --investigate-export --slug "slug-exacto"
+python -m variants_research.main --input "files/export.xlsx" --investigate-export --product-number 1
+python -m variants_research.main --input "files/export.xlsx" --investigate-export --product-number 1 --refresh
+python -m variants_research.main --input "files/export.xlsx" --investigate-export --product-number 1 --retry-review
 ```
 
 La investigación trata un solo producto/familia, hasta 20 referencias existentes. Busca por referencia pública usando el motor actual, comparte páginas dentro del alcance y reutiliza informes confirmados. El SKU interno no se usa como búsqueda. Los resultados se guardan tras cada referencia. `--retry-review` permite repetir de forma explícita un intento en revisión o interrumpido; `--refresh` revalida incluso si hay evidencia confirmada. Se mantienen las pausas y bloqueos del servidor. El estado del producto solicitado se informa separado del número de pendientes del catálogo; un producto completado devuelve código 0 aunque otros sigan pendientes. La cobertura web mantiene los límites del lector; no convierte una ficha sin variantes visibles en configuración única demostrada.
 
-Cada alcance se guarda en `runs/export-<huella>/` con estos archivos:
+Cada alcance se guarda en `runs/exports/export-<huella>/` con estos archivos:
 
 | Archivo | Contenido |
 | --- | --- |
@@ -101,9 +101,10 @@ Cada alcance se guarda en `runs/export-<huella>/` con estos archivos:
 | `status.json` | Única autoridad del avance: Status de cada producto del programa, ligado a la fuente y propuesta |
 | `cases.json` / `reviews.json` | Casos relacionados, evidencia y decisiones con responsable, fecha y huella |
 | `progreso.json` | Referencias intentadas y estado; se crea al investigar |
-| `evidence/` | Informes y caché local del nuevo ensayo |
 
-El original de `files/` no se sobrescribe. Cada fila original conserva su correspondencia y datos; las columnas reservadas Action y Status pertenecen al programa. La excepción de negocio es el single convertido en parent: se exige evidencia, se valida el vaciado de sus datos core y se comprueba que la primera hija conserve exactamente sus identificadores y retail. La auditoría guarda el antes completo. No se permite un Delete nuevo de una referencia sin su alta de destino ni un Re-Create en un single que no se esté convirtiendo correctamente en parent. Los Slugs nuevos son provisionales (`--vr-...`); no se inventan SKU ni códigos de barras. La copia Excel conserva valores como texto y estilos básicos. El archivo incluye datos aún sin investigar y **no está listo para importar**. Cambiar archivo, reglas, mapa o código relevante crea otro alcance; cambiar la propuesta o evidencia invalida la revisión anterior.
+Los informes de investigación se comparten entre alcances en `runs/evidence/<huella>/`.
+
+El original de `files/` no se sobrescribe. Cada fila original conserva su correspondencia y datos; las columnas reservadas Action y Status pertenecen al programa. La excepción de negocio es el single convertido en parent: se exige evidencia, se valida el vaciado de sus datos core y se comprueba que la primera hija conserve exactamente sus identificadores y retail. La auditoría guarda el antes completo. No se permite un Delete nuevo de una referencia sin su alta de destino ni un Re-Create en un single que no se esté convirtiendo correctamente en parent. Los Slugs nuevos son provisionales (`--vr-...`); no se inventan SKU ni códigos de barras. La copia Excel conserva valores como texto y estilos básicos. El archivo incluye datos aún sin investigar y **no está listo para importar**. Cambiar archivo, reglas, mapa de campos o `VERSION` de `export_workflow.py` crea otro alcance; formatear o mover código no. Un cambio incompatible de la lógica exige incrementar `VERSION`; cambiar la propuesta o evidencia invalida la revisión anterior.
 
 En Lewmar hay 393 filas: 276 singles y 24 parents con 93 hijas, para 300 productos por Slug. Conforme a la directriz del responsable, todos entran sin optimizar ni investigar. El avance posterior se determina exclusivamente por el Status propio del programa. La auditoría del piloto y el contrato PIM siguen pendientes.
 
@@ -125,10 +126,10 @@ Una respuesta confirmed de Codex no produce validated. Reabrir una revisión qui
 En el portal pide «Revisar los resultados del primer archivo» o elige la revisión en menú. Se muestran datos de origen, propuesta, opciones verificadas, enlaces, informes y productos relacionados. Puedes validar, rechazar con motivo, dejar pendiente o revalidar en la web. La consulta y las decisiones son locales; la revalidación usa cuota. Una validación exige evidencia completa. Un traslado se revisa como una unidad indivisible: rechazar restaura todos sus productos y elimina las filas nuevas, evitando dejar un Delete sin destino. Las decisiones guardan responsable local, fecha y huella exacta. No se escriben datos en el PIM.
 
 ```powershell
-python main.py --input "files/export.xlsx" --review-export
-python main.py --input "files/export.xlsx" --review-export --product-number 1
-python main.py --input "files/export.xlsx" --review-export --product-number 1 --decision validate --fingerprint "huella-leida"
-python main.py --input "files/export.xlsx" --metrics
+python -m variants_research.main --input "files/export.xlsx" --review-export
+python -m variants_research.main --input "files/export.xlsx" --review-export --product-number 1
+python -m variants_research.main --input "files/export.xlsx" --review-export --product-number 1 --decision validate --fingerprint "huella-leida"
+python -m variants_research.main --input "files/export.xlsx" --metrics
 ```
 
 Para rechazar usa `--decision reject --note "motivo"`; `--decision pending` reabre el caso. No se puede validar una huella distinta de la que se acaba de revisar. Si el caso afecta a otros productos, la decisión alcanza al componente completo. Los casos con evidencia incompleta deben investigarse antes de validarse.
@@ -137,11 +138,11 @@ Las corridas mixtas, el piloto, los ensayos por referencia y las interpretacione
 
 ## Muestra técnica fija del export mixto
 
-El portal ofrece preparar una muestra técnica de hasta 12 productos (mínimo 10) y después ejecutarla o reanudarla. Preparar solo guarda la selección, no investiga. Incluye singles y parents si están disponibles. La selección es reproducible, pertenece a una marca y queda vinculada a fuente, código y reglas. Todos los productos de entrada se declaran sin optimizar. La preparación no reemplaza su investigación, revisión ni el contrato del PIM.
+El portal ofrece preparar una muestra técnica de hasta 12 productos (mínimo 10) y después ejecutarla o reanudarla. Preparar solo guarda la selección, no investiga. Incluye singles y parents si están disponibles. La selección es reproducible, pertenece a una marca y queda vinculada a fuente, reglas y versión del flujo. Todos los productos de entrada se declaran sin optimizar. La preparación no reemplaza su investigación, revisión ni el contrato del PIM.
 
 ```powershell
-python main.py --input "files/export.xlsx" --prepare-mixed-pilot --pilot-size 12
-python main.py --input "files/export.xlsx" --run-mixed-pilot --pilot-manifest "runs/export-<huella>/piloto-<seleccion>.json"
+python -m variants_research.main --input "files/export.xlsx" --prepare-mixed-pilot --pilot-size 12
+python -m variants_research.main --input "files/export.xlsx" --run-mixed-pilot --pilot-manifest "runs/exports/export-<huella>/piloto-<seleccion>.json"
 ```
 
 El primer comando imprime la ruta exacta del manifiesto para el segundo. La cantidad admite 10–20 productos; una familia puede tener varias referencias existentes y ese total se informa por separado. Las filas con acciones pendientes y los grupos con más de 20 referencias existentes quedan fuera de la selección automática. Para una selección manual, `mixed_pilot.prepare_pilot(..., size=12, slugs=[...])` valida la lista exacta.
@@ -155,7 +156,7 @@ El ensayo XLSX genera un CSV de prueba con `Action`. Las filas originales conser
 Para aplicar un informe confirmado a un single o a una familia existente sin navegar de nuevo, use las rutas de sus archivos locales.
 
 ```powershell
-python main.py --input files/export.xlsx --report runs/ensayo/informe.json
+python -m variants_research.main --input files/export.xlsx --report runs/evidence/ensayo/informe.json
 ```
 
 El programa selecciona por marca y referencia, conserva las filas originales del archivo y genera operaciones nuevas solo con evidencia validada. Los conflictos impiden reorganizar el grupo afectado. El informe debe proceder de una investigación local de confianza.
@@ -165,7 +166,7 @@ Si hay columnas adicionales, indique `--fields local/fields.json` con un objeto 
 ## Probar una referencia local
 
 ```powershell
-python main.py --input files/prueba.xlsx
+python -m variants_research.main --input files/prueba.xlsx
 ```
 
 Se necesita una hoja con encabezados y una fila. Brands, SKU, Part Numbers y Title deben ser texto y las opciones deben estar vacías. openpyxl permite comprobar tipos y fórmulas. Beautiful Soup permite analizar de nuevo el HTML sin abrir el sitio. El archivo permanece local.
@@ -174,19 +175,40 @@ Python comprueba marca y título de una ficha enlazada, lee referencias, control
 
 Cada servidor tiene una pausa mínima de seis segundos desde el final de la visita anterior. SQLite coordina las ejecuciones locales. Un bloqueo o desafío detiene el servidor durante al menos 24 horas. El ensayo conserva las páginas y paradas durante 24 horas. Para revalidar el XLSX original de una fila se puede añadir `--refresh --gap 10`. El intervalo admite de 6 a 120 segundos y la actualización respeta las pausas del servidor. El archivo con las variantes completadas es un resultado y queda fuera del lector de una fila.
 
-La IA descubre el sitio y revisa evidencia compacta. Si la muestra pasó la validación pero la investigación resulta insuficiente, puede buscar en el índice público por dominio y número de parte. Python compara descripciones con diferencias numéricas reconocidas. Una cita indexada solo genera candidatos en informe.json. El código 2 indica revisión o error. El CSV de ensayo solo recibe referencias validadas. Los resultados quedan en runs, fuera de Git.
+La IA descubre el sitio y revisa evidencia compacta. Si la muestra pasó la validación pero la investigación resulta insuficiente, puede buscar en el índice público por dominio y número de parte. Python compara descripciones con diferencias numéricas reconocidas. Una cita indexada solo genera candidatos en informe.json. El código 2 indica revisión o error. El CSV de ensayo solo recibe referencias validadas. Los resultados quedan en `runs/`, fuera de Git.
 
 ## Buscar y comprobar una marca sin archivo
 
 ```powershell
-python main.py --brand "Nombre de la marca"
+python -m variants_research.main --brand "Nombre de la marca"
 ```
 
 Con la sesión de ChatGPT activa, Codex utiliza [búsqueda web en vivo](https://developers.openai.com/codex/config-reference/) solo para descubrir el sitio por nombre. No se envían SKU en este paso. Se pide distinguir homónimos, fabricantes, distribuidores y marketplaces. La IA propone portada, catálogo, una ficha enlazada y una referencia externa con justificación. Python exige enlaces HTTPS coherentes y otro dominio para la referencia. La verificación del contenido de esa referencia queda a cargo de la IA.
 
-Playwright contrasta el nombre en el catálogo, sus enlaces y hasta tres fichas. El comando no procesa SKU. Devuelve código 0 al aprobar el sitio o 2 si hace falta revisión. El candidato se reutiliza durante 24 horas. El informe, los enlaces y los motivos quedan en las tablas discoveries e inspections de runs/discovery.sqlite3. Los estados candidate y approved distinguen un dominio propuesto de un catálogo apto para investigar.
+Playwright contrasta el nombre en el catálogo, sus enlaces y hasta tres fichas. El comando no procesa SKU. Devuelve código 0 al aprobar el sitio o 2 si hace falta revisión. El candidato se reutiliza durante 24 horas. El informe, los enlaces y los motivos quedan en las tablas discoveries e inspections de runs/cache/discovery.sqlite3. Los estados candidate y approved distinguen un dominio propuesto de un catálogo apto para investigar.
 
-[Reglas de variantes](reglas/variantes.json) · [Propuesta técnica](PROPUESTA.md) · [Roadmap de implementación](ROADMAP.md) · [Resultados de las pruebas](PRUEBAS.md)
+[Reglas de variantes](reglas/variantes.json) · [Propuesta técnica](docs/PROPUESTA.md) · [Roadmap de implementación](docs/ROADMAP.md) · [Resultados de las pruebas](docs/PRUEBAS.md)
+
+## Estructura
+
+| Ruta | Contenido |
+| --- | --- |
+| `variants_research/` | Paquete Python: motor, flujo de exports, portal y utilidades (`paths.py` define todas las rutas) |
+| `tests/` | Pruebas locales y datos ficticios compartidos |
+| `docs/` | Roadmap, propuesta técnica y resultados de pruebas |
+| `reglas/`, `demo/`, `scripts/` | Reglas de variantes, demostración y lanzador npm |
+| `files/`, `local/`, `samples/`, `runs/` | Datos locales, excluidos de Git |
+
+`runs/` se organiza por función:
+
+| Carpeta | Contenido | ¿Se puede borrar? |
+| --- | --- | --- |
+| `exports/` | Propuestas, Status y revisiones de cada export | No, si tiene revisiones o un piloto en curso |
+| `evidence/` | Informes de investigación reutilizables | No; repetirlos consume cuota |
+| `cache/` | Páginas, descubrimiento de marcas y pausas por servidor | No durante una corrida: `pacing/` conserva los bloqueos |
+| `batches/` | Demostración y pilotos CSV, uno por versión del código | La demostración, sí |
+| `state/`, `telemetry/` | Historial del portal y mediciones | Historial prescindible |
+| `archive/` | Material histórico que el programa nunca lee | Sí, tras revisarlo |
 
 ## Instalación
 
@@ -204,12 +226,12 @@ El archivo requirements.txt fija pandas para construir y verificar el CSV, openp
 ## Ejecutar en un comando
 
 ```powershell
-python main.py --input "demo/products.csv" --brand "Marca Demo" --limit 15
+python -m variants_research.main --input "demo/products.csv" --brand "Marca Demo" --limit 15
 ```
 
 La prueba usa las páginas HTML de `demo/` mediante interceptación local de Playwright y un clasificador simulado reproducible. No necesita cuenta ni Internet tras la instalación. La muestra tiene 15 productos. Repetir el comando con la misma entrada y reglas recupera el estado guardado.
 
-Al finalizar se muestra el resumen y la ruta a `runs/<huella>/`. Allí quedan dos archivos.
+Al finalizar se muestra el resumen y la ruta a `runs/batches/<huella>/`. Allí quedan dos archivos.
 
 - **variantes_de_prueba.csv** contiene exclusivamente combinaciones admitidas por el validador. No importar. Para revisar los ceros iniciales, abrir como texto o importar las columnas como texto.
 - **estado.sqlite3** conserva `policy` con el texto, la versión y la huella SHA-256 de las reglas, `products` con el estado, el motivo y la secuencia de consultas, `cache` con solicitudes y respuestas de página o decisión y `variants` con los valores aceptados antes del control de colisiones. El CSV incluye únicamente productos cuyo estado final sea `confirmed`.
@@ -253,11 +275,13 @@ ORDER BY step.key;
 ## Validar la versión
 
 ```powershell
+python -m pip install -r requirements-dev.txt
+python -m ruff check .
 python -m pip check
 python -m unittest discover -s tests -v
 ```
 
-Las pruebas no invocan Codex. Para validar el adaptador de consola de forma independiente, `python comprobar_codex.py` envía **un caso ficticio** con dos fichas independientes a la sesión de ChatGPT existente. Consume uso de esa sesión y requiere conexión. Rechaza una sesión de clave API. No está incluido en las pruebas automáticas.
+Las pruebas no invocan Codex. Para validar el adaptador de consola de forma independiente, `python -m variants_research.check_codex` envía **un caso ficticio** con dos fichas independientes a la sesión de ChatGPT existente. Consume uso de esa sesión y requiere conexión. Rechaza una sesión de clave API. No está incluido en las pruebas automáticas.
 
 ## Preparación de la futura prueba con archivo local
 
@@ -267,7 +291,7 @@ El [ejemplo de perfil](demo/profile.example.json) está desactivado y no requier
 2. Fijar una sola vez la lista de 10 a 20 SKU del piloto en `pilot_skus`. La selección es estable y respeta el orden del perfil. Los SKU repetidos o ausentes detienen el proceso. El lote completo permanece deshabilitado.
 3. Dejar sin definir `official_site` y `sources` para el descubrimiento automático. El índice cubre hasta 500 enlaces del catálogo visible y admite hasta seis candidatos por producto. No cubre automáticamente todas las categorías del fabricante.
 4. Ajustar `table` y `table_keys` para una tabla en la que las dos primeras columnas sean modelo y referencia y las demás sean atributos. En JSON-LD se leen `ProductGroup.hasVariant` y `Product`. Se usa `variesBy` cuando existe o `attributes` para identificar campos en la ficha y en `additionalProperty`. En su ausencia se examinan color, talla, material y patrón si están explícitos. Probar la estructura del sitio antes de habilitarlo.
-5. Cuando el alcance y el tratamiento de datos estén validados, activar `approved_pilot` y conservar `reviewer` como `codex-chatgpt`. Ejecutar `python main.py --input "ruta/al/export.csv" --brand "Marca" --limit 15`. Este modo hace consultas externas y usa la cuota de ChatGPT. La demostración integrada sigue siendo local.
+5. Cuando el alcance y el tratamiento de datos estén validados, activar `approved_pilot` y conservar `reviewer` como `codex-chatgpt`. Ejecutar `python -m variants_research.main --input "ruta/al/export.csv" --brand "Marca" --limit 15`. Este modo hace consultas externas y usa la cuota de ChatGPT. La demostración integrada sigue siendo local.
 
 **Cobertura del lector.** El ensayo XLSX interpreta HTML estático, JSON-LD y selectores Magento con una correspondencia explícita entre opciones y referencias. Puede seguir hasta tres redirecciones HTTPS validadas del mismo servidor. Las fichas que requieren ejecutar JavaScript o interpretar un PDF quedan pendientes de adaptación.
 

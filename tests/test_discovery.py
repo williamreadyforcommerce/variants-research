@@ -42,7 +42,7 @@ class DiscoveryTests(unittest.TestCase):
         with patch("variants_research.browser.Browser") as browser, self.assertRaisesRegex(ValueError, "Homónimos"):
             inspect_brand("Marca Demo", self.engine, self.root)
         browser.assert_not_called()
-        with closing(sqlite3.connect(self.root / "discovery.sqlite3")) as db:
+        with closing(sqlite3.connect(self.root / "cache" / "discovery.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT status FROM discoveries").fetchone()[0], "review")
 
     def test_invalid_candidates(self):

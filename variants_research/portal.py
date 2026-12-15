@@ -25,10 +25,7 @@ class Portal:
         self.session = "modo local sin IA" if offline else "pendiente de comprobar"
         self.history = []
         try:
-            session = portal_dir(root / "runs") / "session.json"
-            if not session.is_file():
-                session = root / "runs/portal/session.json"
-            history = read_json(session)["history"]
+            history = read_json(portal_dir(root / "runs") / "session.json")["history"]
             if isinstance(history, list):
                 self.history = [h for h in history[-8:] if isinstance(h, dict)
                                 and set(h) == {"role", "text"} and h["role"] in {"user", "assistant"}
@@ -200,7 +197,7 @@ class Portal:
                 if text == "ayuda":
                     self.ui.say("  Escribe lo que quieres hacer. La IA usa archivos, avances y últimos turnos.")
                     self.ui.say("  menú permite elegir sin IA; resultados muestra informes; estado refresca archivos.")
-                    self.ui.say("  Cada instrucción libre consume cuota. El historial local queda en runs/portal/.")
+                    self.ui.say("  Cada instrucción libre consume cuota. El historial local queda en runs/state/portal/.")
                     self.ui.say("  XLSX: un single sin opciones. CSV: piloto configurado de 10–20 SKU.")
                     continue
                 if text in {"menú", "menu", "resultados"}:

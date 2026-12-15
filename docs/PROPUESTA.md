@@ -11,7 +11,7 @@ Construir una herramienta local de consola en Python. Recibirá un archivo del e
 
 ## Criterios iniciales de investigación
 
-El motor aplica [las reglas del proyecto](reglas/variantes.json) antes de interpretar la evidencia. El primer recorrido busca las combinaciones ya agrupadas por el fabricante. El segundo busca fichas individuales de la misma marca y modelo y compara sus referencias y atributos. La IA interpreta la evidencia y elige la siguiente consulta permitida. Python controla la navegación y verifica cada combinación exacta.
+El motor aplica [las reglas del proyecto](../reglas/variantes.json) antes de interpretar la evidencia. El primer recorrido busca las combinaciones ya agrupadas por el fabricante. El segundo busca fichas individuales de la misma marca y modelo y compara sus referencias y atributos. La IA interpreta la evidencia y elige la siguiente consulta permitida. Python controla la navegación y verifica cada combinación exacta.
 
 Un grupo admite entre una y tres opciones. Por ejemplo, Color, Voltaje y Potencia. Cada referencia tiene un valor por opción. Si aparece una cuarta dimensión, el grupo completo queda en revisión. La cantidad de valores de una opción no está limitada a tres.
 

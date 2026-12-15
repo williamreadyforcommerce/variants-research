@@ -255,7 +255,7 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(result["status"], "confirmed")
             self.assertIsNone(result["csv"])
             export.assert_not_called()
-            self.assertTrue(list(self.runs.glob("*/informe.json")))
+            self.assertTrue(list(self.runs.glob("evidence/*/informe.json")))
 
 
 if __name__ == "__main__":

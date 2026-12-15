@@ -1,5 +1,9 @@
 # Registro de pruebas de Apollo
 
+## Reorganización del proyecto 0.2.9 · 15 de diciembre de 2026
+
+La suite pasó 138 pruebas locales y Ruff no informó errores. Tras mover el código al paquete y ordenar `runs/`, se regeneró la propuesta de Lewmar sin IA ni visitas: el CSV es idéntico byte por byte al de la 0.2.8, la muestra fija conserva los mismos 12 Slugs y el Status sigue en 2 researched y 298 pending. El archivo original no cambió. También se comprobaron `npm run variants-research -- --status` y la demostración de 15 productos. No se ejecutó la investigación real de la muestra.
+
 ## Status, medición y revisión guiada 0.2.8 · 15 de diciembre de 2026
 
 La suite completa pasó 137 pruebas locales, sin llamadas a la IA real. Se añadieron 14 pruebas de auditoría y cinco de medición. Cubren ignorar Status/Action recibidos como prueba de validación, diferenciar researched de validated, registrar responsable/huella/fecha, impedir validación sin evidencia, rechazar un traslado como unidad restaurando donante y destino, reabrir casos, invalidar revisiones ante evidencia modificada o eliminada, conservar el alcance seleccionado, exigir motivo de rechazo, flujo guiado local, guardas CLI y persistencia tras interrupción. Las mediciones prueban acumulación de operaciones hijas sin duplicación, solicitud CLI sin guardar prompts, fallos/interrupciones, visitas/bloqueos/429 y consulta por archivo.

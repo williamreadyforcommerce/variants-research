@@ -7,7 +7,7 @@ const venv = join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.
 const python = process.env.VARIANTS_PYTHON || (existsSync(venv) ? venv : 'python');
 const args = process.argv.slice(2);
 const testing = args[0] === '--test';
-const child = spawn(python, testing ? ['-m', 'unittest', 'discover', '-s', 'tests', '-v'] : ['-u', 'portal.py', ...args], {
+const child = spawn(python, testing ? ['-m', 'unittest', 'discover', '-s', 'tests', '-v'] : ['-u', '-m', 'variants_research.portal', ...args], {
   cwd: root,
   stdio: 'inherit',
   shell: false,

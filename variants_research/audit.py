@@ -8,7 +8,6 @@ from pathlib import Path
 from .catalog import digest
 from .storage import atomic_json as save
 
-STATES = {"pending", "researching", "researched", "needs_review", "validated", "rejected"}
 LABELS = {"pending": "Pendiente", "researching": "Investigando", "researched": "Investigado · falta revisión",
           "needs_review": "Requiere revisión", "validated": "Validado", "rejected": "Rechazado"}
 
