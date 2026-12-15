@@ -21,7 +21,7 @@ from .proposal import reconcile, save_metrics
 from .status import REVIEWED, initial_status, mark_researching
 from .tables import field_roles, read_table
 
-VERSION = "mixed-export-actions-4"
+VERSION = "mixed-export-actions-5"
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,8 @@ def _researchable_group(info, slug):
 def _keep_pending(folder, journal, key, previous, slug, reason):
     """No fue un intento: la referencia sigue pendiente y se consultará al reanudar."""
     journal.pop(key)
-    if previous:
+    # Una respuesta nueva del sitio sustituye a la anterior; un fallo de acceso la conserva.
+    if previous and not getattr(reason, "outcome", ""):
         journal[key] = previous
     atomic_json(folder / "progreso.json", journal)
     mark_researching(folder, slug, status="pending", reason=f"Sin demostrar todavía: {reason}")

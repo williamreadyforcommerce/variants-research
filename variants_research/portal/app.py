@@ -215,6 +215,8 @@ class Portal:
         self.ui.say("\n  Status: " + LABELS[case["Status"]], "97")
         self.ui.say("  Productos relacionados: " + ", ".join(case["slugs"]), "90")
         self.ui.say("  La decisión se aplica a todos los productos de este traslado o reorganización.", "90")
+        if case.get("detail"):
+            self.ui.say("  Resultado: " + case["detail"], "90")
         if case["reason"]:
             self.ui.say("  Motivo: " + case["reason"], "33")
         for label, rows in (("ORIGEN", case["before"]), ("PROPUESTA", case["proposed"])):

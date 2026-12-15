@@ -164,7 +164,9 @@ def layout(doc):
             if (m := re.fullmatch(r"""\s*\{\s*sku:\s*['"]([\w.-]+)['"]\s*\}\s*""", el["x-data"]))]
     options = [node.get("data-option-label") or node.get("name", "") for node in doc.select(
         'main select[name^=super_attribute],main select[name^=options],main [data-option-label]')]
+    main = doc.main or doc.h1
     return {"title": doc.h1.get_text(" ", strip=True), "references": refs,
+            "text": " ".join(main.get_text(" ", strip=True).split())[:800],
             "controls": options, "tables": len(doc.select("main table"))}
 
 
@@ -248,8 +250,9 @@ def research(reader, site, item, engine, report):
     targets, facts = _found_links([reader.final_url] if single else listings(results, url), url), []
     for i, link in enumerate(targets):
         detail, rows = analyze(results if single and not i else reader.get(link), brand, host)
-        report.setdefault("details", []).append(detail)
+        report.setdefault("details", []).append({k: v for k, v in detail.items() if k != "text"})
         if not rows and part in detail["references"] and not detail["controls"]:
+            report["page_text"] = detail["text"]
             raise Unresolved("La ficha oficial de la referencia no publica opciones.", NO_VARIANTS, link)
         if not rows or len(rows) > 50:
             raise ValueError("Sin combinaciones estructuradas verificables.")

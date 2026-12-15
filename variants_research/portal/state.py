@@ -314,11 +314,12 @@ class _Snapshot:
             return
         entry["proposal"] = {k: plan[k] for k in ("proposed", "review", "output_rows")}
         entry["plan"] = relative(path, self.root)
-        groups = plan.get("option_names", {}).get("pending")
-        if groups:
+        groups = plan.get("option_names", {}).get("pending", 0)
+        products = plan.get("grouping", {}).get("pending", 0)
+        if groups or products:
             self._action(f"clarify_options:{entry['number']}", "clarify_options",
-                         f"Revisar con Codex los nombres de opción de las variantes del archivo {entry['number']}; "
-                         "usa cuota", input=entry["path"], groups=groups)
+                         f"Revisar con Codex la agrupación y los nombres de opción del archivo {entry['number']}; "
+                         "usa cuota", input=entry["path"], groups=groups, products=products)
         self._action(f"proposal:{entry['number']}", "proposal",
                      f"Ver propuesta y trazabilidad del archivo {entry['number']}", report=entry["plan"])
 

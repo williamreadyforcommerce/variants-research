@@ -107,7 +107,7 @@ class ProductOutcomeTests(unittest.TestCase):
         found, missing, untouched = (self.lines(result, slug)[0] for slug in ("g0", "g1", "g11"))
         self.assertEqual((found["Status"], found["Action"]), ("no_variants", "No Change"))
         self.assertIn(PAGE, found["Status Detail"])
-        self.assertEqual((missing["Status"], missing["Action"]), ("not_found", ""))
+        self.assertEqual((missing["Status"], missing["Action"]), ("not_found", "No Change"))
         self.assertIn("No encontrado", missing["Status Detail"])
         self.assertEqual((untouched["Status"], untouched["Action"]), ("pending", ""))
         self.assertEqual(untouched["Status Detail"], "Aún no investigado")

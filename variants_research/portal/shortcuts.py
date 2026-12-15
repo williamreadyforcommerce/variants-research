@@ -40,7 +40,8 @@ def describe(option):
         return option.label + " · elegir archivo"
     action = option.actions[0]
     if action["kind"] == "clarify_options":
-        detail = f"revisar nombres de opción de {action['groups']} grupo" + "s" * (action["groups"] > 1)
+        parts = ((action["products"], "agrupación de {} producto"), (action["groups"], "nombres de opción de {} grupo"))
+        detail = "revisar " + " y ".join(text.format(n) + "s" * (n > 1) for n, text in parts if n)
     elif action["kind"] == "run_mixed_pilot":
         detail = f"muestra de {action['size']} productos, faltan {action['remaining']}"
     else:

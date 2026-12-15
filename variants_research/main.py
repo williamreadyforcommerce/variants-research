@@ -100,7 +100,7 @@ def parse_args(argv=None):
                       help="Ejecutar o reanudar la muestra técnica fija del export mixto")
     mode.add_argument("--review-export", action="store_true", help="Consultar y revisar propuestas locales sin IA")
     mode.add_argument("--clarify-options", action="store_true",
-                      help="Revisar con Codex los nombres de opción poco claros de las variantes ya extraídas")
+                      help="Revisar con Codex los grupos sin opciones en la web y los nombres de opción poco claros")
     mode.add_argument("--metrics", action="store_true", help="Consultar mediciones de corridas locales")
     cli.add_argument("--decision", choices=tuple(DECISIONS), help="Decisión explícita de revisión")
     cli.add_argument("--fingerprint", help="Huella de la propuesta que se acaba de revisar")

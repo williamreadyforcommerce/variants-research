@@ -9,6 +9,7 @@ from openpyxl.utils import get_column_letter
 
 from ..storage import atomic_json, read_json
 from .actions import plan_actions
+from .grouping import decisions, pending_groups, questions, single_reports
 from .options import apply_names, name_changes, pending_names
 from .outcomes import apply_outcomes
 from .status import apply_review
@@ -25,9 +26,12 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
     selection = [target_slug] if target_slug is not None else target_slugs
     previous = read_json(folder / "plan.json", {}).get("explored_slugs", [])
     explored = list(dict.fromkeys([*previous, *(selection or [])]))
-    output, changes, operations = plan_actions(frame, info, apply_names(reports, folder),
+    asked = questions(frame.to_dict("records"), info, folder, reports)
+    decided = decisions(asked, folder)
+    output, changes, operations = plan_actions(frame, info,
+                                               [*apply_names(reports, folder), *single_reports(asked, decided)],
                                                target_slugs=explored if selection else selection, prefer=explored)
-    apply_outcomes(output, changes, operations, info, folder)
+    apply_outcomes(output, changes, operations, info, folder, decided)
     output, changes, operations, ledger, cases = apply_review(frame, info, output, changes, operations, folder)
     for number, change in enumerate(changes, 2):
         change["output_row"] = number
@@ -52,6 +56,7 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
                "status_counts": ledger["counts"], "status_file": str(folder / "status.json"),
                "option_names": {"pending": len(pending_names(info, folder, reports, ledger["products"])),
                                 "changed": name_changes(folder, reports)},
+               "grouping": {"pending": len(pending_groups(asked, folder, ledger["products"]))},
                "provisional_slugs": True, "notice": NOTICE, "operations": operations,
                "csv_sha256": _sha256(temporary), "xlsx_sha256": _sha256(excel_temp)}
     # Preparar ambos formatos antes de sustituir cualquier resultado anterior.

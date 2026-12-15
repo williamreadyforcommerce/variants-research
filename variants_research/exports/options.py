@@ -35,13 +35,13 @@ current igual al nombre recibido y una razón breve en español en reason.
 """
 
 
-def _object(**properties):
+def object_schema(**properties):
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
-_TEXT = {"type": "string"}
-SCHEMA = _object(groups={"type": "array", "items": _object(
-    id=_TEXT, options={"type": "array", "items": _object(current=_TEXT, name=_TEXT, reason=_TEXT)})})
+TEXT = {"type": "string"}
+SCHEMA = object_schema(groups={"type": "array", "items": object_schema(
+    id=TEXT, options={"type": "array", "items": object_schema(current=TEXT, name=TEXT, reason=TEXT)})})
 
 logger = logging.getLogger(__name__)
 

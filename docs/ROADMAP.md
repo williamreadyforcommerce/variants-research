@@ -15,8 +15,8 @@
 
 **Orden de lo que sigue.**
 
-1. Repetir ambas muestras con las reglas v1.8 en una sola propuesta.
-2. Revisar los nombres de opción con Codex y auditar cada grupo.
+1. Repetir ambas muestras con las reglas v1.9 en una sola propuesta.
+2. Revisar con Codex los grupos dudosos y los nombres de opción, y auditar cada grupo.
 3. Mejorar la búsqueda de las referencias que no aparecen.
 4. Optimizar qué hace la IA y qué puede trabajar en simultáneo.
 5. Procesar el resto de Lewmar por bloques, simplificar el portal y cerrar la versión.
@@ -69,7 +69,8 @@
 - [x] Reglas v1.8 (0.2.15): distinguir `no_variants`, `not_found` y sin investigar, con su explicación y enlace en la columna Status Detail y en el resumen.
 - [x] Acumular en la misma propuesta los resultados de todas las muestras del archivo.
 - [x] Aprobar en grupo los productos con ficha oficial y sin variantes publicadas.
-- [ ] Interpretar variantes publicadas en fichas separadas sin selector (GRP Tube): el lector todavía no extrae sus atributos.
+- [x] Reglas v1.9 (0.2.16): los no encontrados quedan en No Change con su nota; si las variantes de un parent no tienen opciones en la web, la IA propone conservar el grupo o pasarlas a single, con aprobación del responsable.
+- [ ] Comprobar con Codex real la revisión de grupos, empezando por GRP Tube.
 - [x] Admitir valores como `20 LP/MP` cuando el selector oficial los trata como uno solo (Hatch Trim kit, 29 variantes).
 - [x] Reglas v1.7 (0.2.14): actualizar en su propia fila, con New Product y sin Delete, la variante que sigue en el mismo parent.
 - [x] Título general sin IA para un grupo creado desde un single: `Marca - nombre oficial` cuando el título solo describe una variante.
@@ -283,6 +284,7 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 - **0.2.13** · Primera muestra real ejecutada y resumen final en lenguaje llano.
 - **0.2.14** · Variantes corregidas en su fila, títulos generales y nombres de opción revisados por Codex.
 - **0.2.15** · Resultado explicado para cada producto, muestras acumuladas y aprobación en grupo.
+- **0.2.16** · No encontrados en No Change y revisión con IA de los grupos sin opciones en la web.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

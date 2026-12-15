@@ -6,12 +6,13 @@ from .inventory import child_indexes
 from .tables import SETTLED_ACTIONS
 
 AWAITING = "pendientes_ia.json"  # referencias que la revisión local no pudo demostrar
-SEPARATE = "separate_pages"
+SEPARATE = "separate_pages"  # variantes del archivo sin opciones en la web: decide la IA
+GROUPED = "grouping_reviewed"
 # Resultado -> Status que le corresponde.
 STATUSES = {NO_VARIANTS: "no_variants", NOT_FOUND: "not_found", SEPARATE: "needs_review"}
 NOT_RESEARCHED = "Aún no investigado"
-SEPARATE_TEXT = ("Cada variante tiene su propia ficha oficial, sin un selector que las una. "
-                 "Falta interpretar si esas fichas separadas son del mismo producto.")
+SEPARATE_TEXT = ("Sus variantes están en fichas separadas y sin opciones: la web no confirma que formen un grupo. "
+                 "Falta que la IA revise si están bien agrupadas o deben pasar a single.")
 
 # Motivo técnico -> (explicación, si Codex puede resolverlo).
 REASONS = {
@@ -45,40 +46,88 @@ def explain(reason):
                 (reason or "Sin motivo registrado.", False))
 
 
-def apply_outcomes(output, lineage, operations, info, folder):
-    """Anota cada producto sin evidencia de variantes. Solo una ficha sin opciones acredita No Change."""
-    journal, awaiting = read_json(folder / "progreso.json", {}), read_json(folder / AWAITING, {})
+def load_attempts(folder):
+    """Último resultado conocido de cada fila; un intento completo prevalece sobre una espera."""
+    return {**read_json(folder / AWAITING, {}), **read_json(folder / "progreso.json", {})}
+
+
+def attempts_by_row(group, journal):
+    return {index: journal[str(index)] for index in child_indexes(group) if str(index) in journal}
+
+
+def group_outcome(group, attempts):
+    """Resultado del producto, o vacío si falta investigar o hubo otro problema."""
+    outcomes = {attempt.get("outcome", "") for attempt in attempts.values()}
+    if len(attempts) < len(child_indexes(group)) or not outcomes or not outcomes <= {NO_VARIANTS, NOT_FOUND}:
+        return ""
+    if NO_VARIANTS not in outcomes:
+        return NOT_FOUND
+    return NO_VARIANTS if group["kind"] == "single" else SEPARATE
+
+
+def apply_outcomes(output, lineage, operations, info, folder, decided):
+    """Anota cada producto sin evidencia de variantes y aplica la revisión de su agrupación."""
+    journal = load_attempts(folder)
     groups = {group["slug"]: group for group in info["groups"]}
     originals = {origin["source_index"]: row for row, origin in zip(output, lineage, strict=True)
                  if origin.get("source_index") is not None}
     for op in operations:
-        if op["status"] != "review" or op["reason"] != MISSING_EVIDENCE:
-            continue
-        group = groups[op["slug"]]
-        attempts = [attempt for key in map(str, child_indexes(group))
-                    if (attempt := journal.get(key) or awaiting.get(key))]
-        if not attempts:
-            continue
-        outcome = _outcome(attempts, len(child_indexes(group)))
-        pages = sorted({attempt["page"] for attempt in attempts if attempt.get("page")})
-        texts = ([SEPARATE_TEXT] if outcome == SEPARATE else
-                 dict.fromkeys(explain(attempt.get("reason", ""))[0] for attempt in attempts))
-        op.update(outcome=outcome, detail=" ".join([*texts, *pages]))
+        group, decision = groups[op["slug"]], decided.get(op["slug"])
+        attempts = attempts_by_row(group, journal)
         rows = [originals[index] for index in group["indexes"]]
-        if outcome == NO_VARIANTS and all(row["Action"] in SETTLED_ACTIONS for row in rows):
-            del op["reason"]
-            op.update(status="proposed", kind="no_change", fully_researched=True,
-                      evidence=sorted({attempt["report"] for attempt in attempts if attempt.get("report")}))
-            for row in rows:
-                row["Action"] = "No Change"
+        if decision and decision["singles"]:
+            _apply_split(op, rows, attempts, decision)
+        elif attempts and op["status"] == "review" and op["reason"] == MISSING_EVIDENCE:
+            _apply_unchanged(op, rows, attempts, decision, group_outcome(group, attempts))
 
 
-def _outcome(attempts, references):
-    outcomes = {attempt.get("outcome", "") for attempt in attempts}
-    if len(attempts) < references or len(outcomes) != 1:
-        return ""
-    outcome = outcomes.pop()
-    return SEPARATE if outcome == NO_VARIANTS and references > 1 else outcome
+def _apply_split(op, rows, attempts, decision):
+    moved = [row for row in rows if row["Part Numbers"] in decision["singles"]]
+    if op["status"] != "proposed" or any(row["Action"] != "Delete" for row in moved):
+        op["fully_researched"] = False  # El planificador rechazó algún traslado; su motivo ya consta.
+        return
+    op.pop("reason", None)
+    refs = ", ".join(decision["singles"])
+    op.update(kind="split", outcome=GROUPED, fully_researched=True, evidence=_reports(attempts),
+              detail=_detail([f"Revisado por la IA: no corresponden a este grupo y pasan a single: {refs}.",
+                              decision["reason"]], rows, attempts))
+    for row in rows:
+        row["Action"] = row["Action"] or "No Change"
+
+
+def _apply_unchanged(op, rows, attempts, decision, outcome):
+    texts = list(dict.fromkeys(explain(attempt.get("reason", ""))[0] for attempt in attempts.values()))
+    proven = outcome == NO_VARIANTS
+    if outcome == SEPARATE:
+        proven = bool(decision) and decision["result"] == "variant"
+        texts = (["Revisado por la IA: las variantes están bien agrupadas.", decision["reason"]] if proven else
+                 ["La IA no pudo confirmar si el grupo es correcto; hace falta tu criterio.", decision["reason"]]
+                 if decision else [SEPARATE_TEXT])
+        outcome = GROUPED if proven else SEPARATE
+    op.update(outcome=outcome, detail=_detail(texts, rows, attempts))
+    if not (proven or outcome == NOT_FOUND) or any(row["Action"] not in SETTLED_ACTIONS for row in rows):
+        return
+    for row in rows:
+        row["Action"] = "No Change"
+    op["kind"] = "no_change"
+    if proven:  # Un producto no encontrado se conserva, pero no hay ficha que lo acredite.
+        del op["reason"]
+        op.update(status="proposed", fully_researched=True, evidence=_reports(attempts))
+
+
+def _reports(attempts):
+    return sorted({attempt["report"] for attempt in attempts.values() if attempt.get("report")})
+
+
+def _detail(texts, rows, attempts):
+    """Explicación, referencias que la web no publica y enlaces consultados."""
+    outcomes = {attempt.get("outcome") for attempt in attempts.values()}
+    if outcomes == {NO_VARIANTS, NOT_FOUND}:
+        missing = [row["Part Numbers"] for row, attempt in zip(rows[-len(attempts):], attempts.values(), strict=True)
+                   if attempt["outcome"] == NOT_FOUND]
+        texts = [*texts, "No encontradas en la web oficial: " + ", ".join(missing) + "."]
+    pages = sorted({attempt["page"] for attempt in attempts.values() if attempt.get("page")})
+    return " ".join(filter(None, [*texts, *pages]))
 
 
 def case_detail(case):

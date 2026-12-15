@@ -1,5 +1,9 @@
 # Registro de pruebas de Apollo
 
+## Ensayo de las reglas v1.9 · 0.2.16
+
+Las dos muestras se evaluaron en una copia, con las páginas guardadas y sin red. Los 5 productos no encontrados quedan en `No Change` con su nota. GRP Tube es el único grupo que necesita la revisión de la IA. Con respuestas simuladas se probaron ambos resultados: conservar el grupo y pasar sus dos variantes a single. En los dos casos no se pierde ni duplica ningún SKU. La respuesta real de Codex sigue sin probar.
+
 ## Segunda muestra real y reglas v1.8 · 0.2.15
 
 La segunda muestra visitó 32 páginas en 4 min 9 s, sin caché previa, bloqueos ni cuota. Las dos muestras se volvieron a evaluar en una copia, con las páginas ya descargadas y sin red: de 24 productos, 9 tienen variantes demostradas, 9 tienen ficha sin opciones, 5 no se encontraron y 1 tiene fichas separadas. Los 251 restantes del archivo, descontados los singles que se reúnen en esas familias, figuran como «Aún no investigado». No se pierde ni duplica ningún SKU.

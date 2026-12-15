@@ -7,6 +7,7 @@ from ..research.local import NO_VARIANTS
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
 from .evidence import evidence_reports
+from .grouping import review_groups
 from .inventory import select_slug
 from .options import clarify
 from .proposal import reconcile, save_metrics
@@ -28,11 +29,14 @@ def refresh_plan(path, root, mapping=None):
 
 
 def clarify_export(path, root, *, mapping=None, engine=None):
-    """Revisa con la IA los nombres de opción pendientes y reconstruye la propuesta."""
+    """Revisa con la IA los grupos dudosos y los nombres de opción, y reconstruye la propuesta."""
     with Run(root, "clarify_options", file=Path(path).name) as run:
-        _, info, folder = prepare(path, root, mapping)
-        clarify(info, folder, evidence_reports(root), engine)
+        frame, info, folder = prepare(path, root, mapping)
+        reports = evidence_reports(root)
+        engine, reviewed = review_groups(frame.to_dict("records"), info, folder, reports, engine)
+        clarify(info, folder, reports, engine)
         _, _, result = refresh_plan(path, root, mapping)
+        result["grouping"]["reviewed"] = reviewed
         run.data.update(result=result["status"], source_sha256=result["source_sha256"])
     return save_metrics(result, run)
 

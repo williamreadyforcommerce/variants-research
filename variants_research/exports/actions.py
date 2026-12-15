@@ -356,6 +356,11 @@ def _words(text):
     return " " + " ".join(re.findall(r"\w+", normalize(text))) + " "
 
 
+def branded(brand, model):
+    """Título con la forma Marca - nombre oficial, sin repetir la marca."""
+    return model if _words(model).startswith(_words(brand)) else f"{brand} - {model}"
+
+
 def _family_title(row, family):
     """Nombre oficial de la familia si el título del single solo describe una de sus variantes.
 
@@ -367,8 +372,7 @@ def _family_title(row, family):
     specific = [ref, *(value for _, value in family["variants"][ref] if value not in shared)]
     if not any(_words(text) in title for text in specific if _words(text).strip()):
         return row["Title"]
-    brand, model = row["Brands"], family["model"]
-    official = model if _words(model).startswith(_words(brand)) else f"{brand} - {model}"
+    official = branded(row["Brands"], family["model"])
     return official if literal(official) else row["Title"]
 
 

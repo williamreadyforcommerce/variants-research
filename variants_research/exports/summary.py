@@ -5,13 +5,14 @@ from ..policy import normalize
 from ..research.local import NO_VARIANTS, NOT_FOUND
 from ..storage import read_json
 from .options import VAGUE
-from .outcomes import AWAITING, explain
+from .outcomes import AWAITING, GROUPED, explain
 
 # Resultado -> (línea del total, título de su lista).
 GROUPS = {
     NO_VARIANTS: ("= {} con ficha oficial, sin variantes publicadas",
                   "CON FICHA OFICIAL, SIN VARIANTES PUBLICADAS (se conservan como están)"),
-    NOT_FOUND: ("✖ {} no encontrados en la web oficial", "NO ENCONTRADOS EN LA WEB OFICIAL (no se cambia nada)"),
+    GROUPED: ("⇄ {} con su agrupación revisada por la IA", "AGRUPACIÓN REVISADA POR LA IA (falta tu aprobación)"),
+    NOT_FOUND: ("✖ {} no encontrados en la web oficial", "NO ENCONTRADOS EN LA WEB OFICIAL (quedan en No Change con la nota)"),
     "": ("○ {} por revisar", "POR REVISAR (no se cambia nada en ellos)"),
 }
 
@@ -24,13 +25,18 @@ def summary_lines(plan):
     awaiting = {item["slug"]: item["reason"] for item in read_json(folder / AWAITING, {}).values()}
     scope = plan.get("requested_slugs") or ([plan["requested_slug"]] if plan.get("requested_slug") else [])
     selected = scope or [slug for slug, product in products.items() if product["Status"] != "pending"]
+    # Lo que la IA acaba de revisar se muestra aunque sea de otra muestra.
+    selected = list(dict.fromkeys([*selected, *plan.get("grouping", {}).get("reviewed", [])]))
     groups = {outcome: [slug for slug in selected if products[slug].get("outcome") == outcome]
-              for outcome in (NO_VARIANTS, NOT_FOUND)}
-    solved = [slug for slug in selected if cases[products[slug]["case_id"]]["can_validate"]
-              and slug not in groups[NO_VARIANTS]]
-    groups[""] = [slug for slug in selected if slug not in {*solved, *groups[NO_VARIANTS], *groups[NOT_FOUND]}]
+              for outcome in (NO_VARIANTS, GROUPED, NOT_FOUND)}
+    classified = {slug for slugs in groups.values() for slug in slugs}
+    solved = [slug for slug in selected if cases[products[slug]["case_id"]]["can_validate"] and slug not in classified]
+    groups[""] = [slug for slug in selected if slug not in {*solved, *classified}]
     solved_cases = list({products[slug]["case_id"]: cases[products[slug]["case_id"]] for slug in solved}.values())
     helped = sum(explain(awaiting.get(slug) or products[slug]["reason"])[1] for slug in groups[""])
+    doubtful = plan.get("grouping", {}).get("pending", 0)
+    decidable = any(case["Status"] == "researched" for case in solved_cases) or any(
+        products[slug]["Status"] == "researched" for slug in groups[GROUPED])
     waiting = sum(products[slug]["Status"] == NO_VARIANTS for slug in groups[NO_VARIANTS])
     names = plan.get("option_names", {"pending": 0, "changed": []})
     return [
@@ -39,7 +45,7 @@ def summary_lines(plan):
         *_renamed(names["changed"]),
         *_unsolved(groups, products),
         *_changes(solved_cases),
-        *_next_step(solved_cases, groups, names["pending"], helped, waiting),
+        *_next_step(decidable, groups, names["pending"], helped, waiting, doubtful),
         "", "  ARCHIVO PARA REVISAR", f"  {plan['xlsx']}",
         f"  Reúne los {len(plan.get('explored_slugs') or selected)} productos analizados hasta ahora. "
         "La columna Status Detail explica cada uno.",
@@ -149,12 +155,16 @@ def _changes(cases):
             + (f" ({without_sku} sin SKU asignado)" if without_sku else "")]
 
 
-def _next_step(cases, groups, names, helped, waiting):
+def _next_step(decidable, groups, names, helped, waiting, doubtful):
     lines = ["", "  QUÉ HACER AHORA"]
+    if doubtful:
+        lines.append(f"    Pulsa 2 para que Codex revise si {doubtful} "
+                     + ("productos están bien agrupados" if doubtful > 1 else "producto está bien agrupado")
+                     + " o sus variantes deben pasar a single (usa cuota).")
     if names:
         lines.append(f"    Pulsa 2 para que Codex revise los nombres de opción de {names} "
                      + ("grupos" if names > 1 else "grupo") + " antes de aprobar (usa cuota).")
-    if any(case["Status"] == "researched" for case in cases):
+    if decidable:
         lines.append("    Pulsa 3 en el portal para revisar y aprobar o rechazar cada grupo.")
     if waiting:
         lines.append(f"    Pulsa 3 y luego s para aprobar juntos los productos sin variantes publicadas ({waiting}).")
@@ -162,8 +172,9 @@ def _next_step(cases, groups, names, helped, waiting):
         lines.append(f"    Comprueba la referencia de los no encontrados ({len(groups[NOT_FOUND])}): Codex no los resolvería.")
     if helped:
         lines.append(f"    Pulsa 2 para que Codex intente resolver {helped} (usa cuota).")
-    if len(groups[""]) > helped:
-        lines.append(f"    {len(groups['']) - helped} por revisar necesitan una decisión tuya o una mejora del programa.")
+    rest = len(groups[""]) - helped - doubtful
+    if rest > 0:
+        lines.append(f"    {rest} por revisar necesitan una decisión tuya o una mejora del programa.")
     return lines if len(lines) > 2 else [*lines, "    No queda nada pendiente en este alcance."]
 
 

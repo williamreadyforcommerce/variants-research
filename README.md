@@ -15,7 +15,7 @@ El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marc
 | Tecla | Acción |
 | --- | --- |
 | `1` | Continuar sin IA: investiga la muestra fija o el siguiente producto en la web oficial. No usa cuota |
-| `2` | Continuar con Codex: primero revisa los nombres de opción poco claros (una consulta por cada 20 grupos) y después lo que sigue pendiente, incluido lo que la tecla 1 no pudo demostrar. Usa cuota |
+| `2` | Continuar con Codex: primero revisa si están bien agrupados los productos cuyas variantes no tienen opciones en la web (una consulta por cada 10) y los nombres de opción poco claros (una por cada 20) y después lo que sigue pendiente, incluido lo que la tecla 1 no pudo demostrar. Usa cuota |
 | `3` | Revisar resultados y decidir |
 | `4` | Ver la propuesta |
 | `5` | Ver tiempos y consumo |
@@ -24,6 +24,8 @@ El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marc
 | `0` | Salir |
 
 Solo aparecen las disponibles. Si hay varios archivos compatibles, pregunta cuál. Si Codex deja de responder por cuota o sesión, la corrida se detiene y el producto sigue pendiente.
+
+Cuando las variantes de un parent tienen ficha oficial pero ninguna publica opciones, Codex opina si cada una corresponde al grupo. Si corresponde, queda en `No Change`; si no, la propuesta la pasa a un single propio con todos sus datos. Ante la duda no se cambia nada, y siempre falta tu aprobación.
 
 Los nombres de opción publicados por la marca pueden ser genéricos, como `Variant`. Codex propone uno más claro (`Buttons`) y Python solo acepta un cambio de nombre seguro: los valores y las referencias no cambian, y los grupos que ya aprobaste no se tocan. En la línea de comandos es `--clarify-options`.
 
@@ -82,7 +84,7 @@ El programa investiga referencias en sitios oficiales y prepara familias de Apol
 
 ## Export mixto: singles, parents y reorganización sin pérdida
 
-La regla permanente está en `reglas/variantes.json`, versión 1.8. Todo export recibido se considera sin optimizar ni investigar. No se exige una etiqueta de optimización ni se toma un Status o Action del archivo como prueba de validación. Un export puede mezclar singles y parents con hijas. Su pertenencia por Slug se contrasta con evidencia oficial. El contrato de `Action` se valida en Python.
+La regla permanente está en `reglas/variantes.json`, versión 1.9. Todo export recibido se considera sin optimizar ni investigar. No se exige una etiqueta de optimización ni se toma un Status o Action del archivo como prueba de validación. Un export puede mezclar singles y parents con hijas. Su pertenencia por Slug se contrasta con evidencia oficial. El contrato de `Action` se valida en Python.
 
 - El propio single que se convierte en parent conserva su fila, Slug, Brands y campos de parent con `Re-Create`. Si su título contiene la referencia o un valor de una sola variante, pasa a `Marca - nombre oficial de la familia`; un título general se conserva. Se vacían sus identificadores, retail y opciones y se trasladan exactamente a una primera hija `New Product` inmediatamente debajo; las demás hijas nuevas van después. No queda una fila `Delete` del single convertido ni se crea otro parent debajo.
 - Un parent compatible conserva las hijas que no cambian con `No Change` y recibe las referencias nuevas con `New Product`. Una variante que sigue en el mismo parent y necesita una corrección se actualiza en su propia fila con `New Product`, conservando SKU, referencia y código de barras; el parent lleva `Re-Create`. Nunca se borra para volver a agregarla en el mismo parent.
@@ -138,7 +140,7 @@ La columna `Status` del Excel/CSV refleja `status.json`; un Status recibido en e
 | `researching` | Investigación en curso |
 | `researched` | Evidencia procesada y propuesta técnica; falta revisión explícita |
 | `no_variants` | La ficha oficial tiene la referencia exacta y no publica opciones. Se conserva con `No Change`; no afirma que sea único y falta tu aprobación |
-| `not_found` | El buscador oficial no identifica la referencia. `Action` queda vacía |
+| `not_found` | El buscador oficial no devuelve la referencia o devuelve varios productos sin uno claro. Se conserva con `No Change` y la nota de que no se encontró |
 | `needs_review` | Conflicto, estructura ambigua o intento incompleto/interrumpido |
 | `validated` | Propuesta actual validada explícitamente y registrada |
 | `rejected` | Propuesta rechazada con motivo; sus cambios se retiran de la copia |
