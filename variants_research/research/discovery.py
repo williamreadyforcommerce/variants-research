@@ -9,6 +9,7 @@ from ..catalog import digest
 from ..paths import cache_dir
 from ..policy import literal, normalize
 from ..telemetry import count
+from .local import NeedsAI
 from .sources import Source, listing_url, public_url
 
 
@@ -61,6 +62,25 @@ def verify(brand, data, *, flat=False):
         raise ValueError("No se pudo determinar un directorio de productos.")
     return {"catalog": data["catalog"], "product_prefix": prefix, "product_selector": "a[href]",
             "brand_selector": "h1", "automatic": True, "example": data["example"]}
+
+
+def saved_site(brand, root, *, flat=False):
+    """Último sitio oficial ya descubierto, sin consultar la IA ni exigir vigencia.
+
+    El catálogo y su identidad se comprueban de nuevo en la web antes de usarlo.
+    """
+    path = cache_dir(root) / "discovery.sqlite3"
+    rows = []
+    if path.is_file():
+        with closing(sqlite3.connect(path)) as db:
+            rows = db.execute("SELECT brand,result FROM discoveries ORDER BY id DESC").fetchall()
+    for name, result in rows:
+        if normalize(name) == normalize(brand):
+            try:
+                return verify(brand, json.loads(result), flat=flat)
+            except ValueError:
+                continue
+    raise NeedsAI("Codex debe localizar primero el sitio oficial de la marca")
 
 
 def discover(brand, engine, root, *, flat=False):

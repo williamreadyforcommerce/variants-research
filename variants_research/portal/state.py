@@ -12,8 +12,8 @@ from ..catalog import digest, local_sample
 from ..exports.evidence import evidence_reports
 from ..exports.families import apply_evidence, read_export
 from ..exports.inventory import MAX_REFERENCES, child_indexes, pilot_candidates
-from ..exports.pilot import FINISHED
-from ..exports.workflow import inspect_local
+from ..exports.pilot import FINISHED, NEEDS_AI
+from ..exports.workflow import AWAITING, inspect_local
 from ..paths import PROJECT, cache_dir, evidence_dir, evidence_files
 from ..research.trial import read_one
 from ..review import validate
@@ -291,12 +291,19 @@ class _Snapshot:
         for position, manifest in enumerate(manifests, 1):
             data = read_json(manifest)
             size, progress = data["size"], read_json(manifest.with_suffix(".progress.json"), {})
-            remaining = sum(progress.get(slug, {}).get("state") not in FINISHED for slug in data["slugs"])
+            states = [progress.get(slug, {}).get("state") for slug in data["slugs"]]
+            remaining = sum(state not in FINISHED for state in states)
+            untried = sum(state not in FINISHED | {NEEDS_AI} for state in states)
             self._action(f"run_pilot:{number}:{position}", "run_mixed_pilot",
                          f"Ejecutar o reanudar muestra técnica {position} de {size} productos "
                          f"del archivo {number}; usa cuota",
                          input=entry["path"], manifest=relative(manifest, self.root), size=size,
                          remaining=remaining)
+            if untried:
+                self._action(f"run_pilot_local:{number}:{position}", "run_mixed_pilot",
+                             f"Ejecutar sin IA la muestra técnica {position} del archivo {number}; no usa cuota",
+                             input=entry["path"], manifest=relative(manifest, self.root), size=size,
+                             remaining=untried, local=True)
         if manifests:
             entry["pilot_samples"] = len(manifests)
 
@@ -325,14 +332,18 @@ class _Snapshot:
             self._action(f"retry_first:{number}", "investigate_export",
                          f"Reintentar explícitamente revisiones del PRIMER producto del archivo {number}",
                          input=source, slug=slug, retry=True)
-        for group in info["groups"]:
-            if not group["eligible"] or len(group["references"]) > MAX_REFERENCES:
-                continue
-            if products.get(group["slug"], {}).get("Status") in {"validated", "rejected", "researched"}:
-                continue
-            if any((group["brand"].casefold(), ref) not in known and str(index) not in progress
-                   for ref, index in zip(group["references"], child_indexes(group), strict=True)):
-                self._action(f"investigate_export:{number}", "investigate_export",
-                             f"Investigar el siguiente producto/familia pendiente del archivo {number} "
-                             "(un producto por paso)", input=source, slug=group["slug"])
-                break
+        awaiting = read_json(folder / AWAITING, {})
+        waiting = [g for g in info["groups"] if g["eligible"] and len(g["references"]) <= MAX_REFERENCES
+                   and products.get(g["slug"], {}).get("Status") not in {"validated", "rejected", "researched"}]
+        for key, label, tried, details in (
+            ("investigate_export", "Investigar el siguiente producto/familia pendiente del archivo {} "
+             "(un producto por paso)", progress, {}),
+            ("investigate_local", "Investigar sin IA el siguiente producto pendiente del archivo {}; no usa cuota",
+             {**progress, **awaiting}, {"local": True}),
+        ):
+            group = next((g for g in waiting if any(
+                (g["brand"].casefold(), ref) not in known and str(index) not in tried
+                for ref, index in zip(g["references"], child_indexes(g), strict=True))), None)
+            if group:
+                self._action(f"{key}:{number}", "investigate_export", label.format(number),
+                             input=source, slug=group["slug"], **details)

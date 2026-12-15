@@ -18,6 +18,7 @@ from .research.brand import inspect_brand
 from .research.browser import Browser
 from .research.demo import FIXTURES, demo_sources
 from .research.discovery import discover
+from .research.local import LocalReviewer
 from .research.pipeline import run
 from .research.sources import Source, extract, plan_for
 from .research.trial import trial
@@ -107,6 +108,8 @@ def parse_args(argv=None):
     cli.add_argument("--slug", help="Slug exacto del producto del ensayo mixto (hasta 20 referencias)")
     cli.add_argument("--product-number", type=int,
                      help="Posición exacta del producto en el inventario (1 es el primero)")
+    cli.add_argument("--local", action="store_true",
+                     help="Investigar sin IA ni cuota; lo que no se demuestre queda pendiente para Codex")
     cli.add_argument("--retry-review", action="store_true",
                      help="Reintentar explícitamente el producto en revisión")
     return cli.parse_args(argv)
@@ -130,6 +133,8 @@ def main(argv=None):
 
 def _mode(args):
     """Elige el modo y rechaza opciones que pertenecen a otro."""
+    if args.local and not (args.investigate_export or args.run_mixed_pilot):
+        raise ValueError("--local requiere --investigate-export o --run-mixed-pilot")
     if args.metrics:
         return _metrics
     if args.review_export:
@@ -159,7 +164,13 @@ def _print(data, *, omit=()):
     print(json.dumps(data, ensure_ascii=False, indent=2))
 
 
+def _engine(args):
+    return LocalReviewer() if args.local else None
+
+
 def _exit_code(result):
+    if result.get("needs_ai") or result.get("pilot", {}).get("needs_ai"):
+        return 4
     return 2 if result["status"] == "needs_review" else 0
 
 
@@ -200,7 +211,7 @@ def _mixed_pilot(args):
         size = 12 if args.pilot_size is None else args.pilot_size
         _print(prepare_pilot(args.input, ROOT / "runs", size=size, mapping=args.fields))
         return 0
-    result = run_pilot(args.input, ROOT / "runs", args.pilot_manifest, mapping=args.fields)
+    result = run_pilot(args.input, ROOT / "runs", args.pilot_manifest, mapping=args.fields, engine=_engine(args))
     _print(result, omit={"operations", "scope_results"})
     return _exit_code(result)
 
@@ -219,7 +230,7 @@ def _mixed_export(args):
         return 0
     result = workflow(args.input, ROOT / "runs", slug=args.slug, product_number=args.product_number,
                       investigate=args.investigate_export, mapping=args.fields,
-                      retry=args.retry_review, refresh=args.refresh)
+                      retry=args.retry_review, refresh=args.refresh, engine=_engine(args))
     _print(result, omit={"operations"})
     print(Path(result["csv"]).parent / "plan.json")
     return _exit_code(result)

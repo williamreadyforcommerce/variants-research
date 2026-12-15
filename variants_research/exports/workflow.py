@@ -10,6 +10,7 @@ from ..catalog import digest
 from ..codex import Codex, CodexUnavailable
 from ..paths import evidence_dir, export_dir
 from ..policy import load_rules, normalize
+from ..research.local import NeedsAI
 from ..research.trial import trial
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
@@ -19,6 +20,7 @@ from .proposal import reconcile, save_metrics
 from .status import REVIEWED, initial_status, mark_researching
 from .tables import field_roles, read_table
 
+AWAITING = "pendientes_ia.json"  # referencias que la revisión local no pudo demostrar
 VERSION = "mixed-export-actions-2"
 
 logger = logging.getLogger(__name__)
@@ -70,14 +72,17 @@ def workflow(path, root, *, slug=None, product_number=None, investigate=False, m
              file=Path(path).name, slug=slug, product_number=product_number) as run:
         frame, info, folder = prepare(path, root, mapping)
         slug = select_slug(info, slug=slug, product_number=product_number)
+        awaiting = []
         if investigate:
             group = _researchable_group(info, slug)
             reviewed = read_json(folder / "status.json")["products"][slug]["Status"] in REVIEWED
             if reviewed and not retry and not refresh:
                 count("products_resumed")
             else:
-                _investigate(frame, info, folder, root, group, engine, retry=retry, refresh=refresh)
+                awaiting = _investigate(frame, info, folder, root, group, engine, retry=retry, refresh=refresh)
         result = reconcile(frame, info, folder, evidence_reports(root), target_slug=slug)
+        if awaiting:
+            result["needs_ai"] = awaiting
         run.data.update(result=result["status"], source_sha256=result["source_sha256"])
     return save_metrics(result, run)
 
@@ -92,12 +97,28 @@ def _researchable_group(info, slug):
     return group
 
 
+def _keep_pending(folder, journal, key, previous, slug, reason):
+    """No fue un intento: la referencia sigue pendiente y se consultará al reanudar."""
+    journal.pop(key)
+    if previous:
+        journal[key] = previous
+    atomic_json(folder / "progreso.json", journal)
+    mark_researching(folder, slug, status="pending", reason=f"Pendiente de Codex: {reason}")
+    if isinstance(reason, NeedsAI):
+        path = folder / AWAITING
+        atomic_json(path, {**read_json(path, {}), key: {"slug": slug, "reason": str(reason)}})
+
+
 def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
-    """Investiga las referencias sin evidencia y guarda el avance después de cada una."""
+    """Investiga las referencias sin evidencia y guarda el avance después de cada una.
+
+    Devuelve las que la revisión local deja pendientes para Codex.
+    """
     slug, records = group["slug"], frame.to_dict("records")
     reports = evidence_reports(root)
     journal_path = folder / "progreso.json"
     journal = read_json(journal_path, {})
+    awaiting = []
     for index in child_indexes(group):
         row, key = records[index], str(index)
         known = {ref for r in reports if normalize(r["brand"]) == normalize(group["brand"]) for ref in r["variants"]}
@@ -120,14 +141,14 @@ def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
         mark_researching(folder, slug)
         try:
             report = trial(None, group["brand"], Path(root), engine, item=item, refresh=refresh)
-        except CodexUnavailable:
-            # No es un intento: la referencia sigue pendiente y se consultará al reanudar.
-            journal.pop(key)
-            if previous:
-                journal[key] = previous
-            atomic_json(journal_path, journal)
-            mark_researching(folder, slug, status="pending", reason="Codex no disponible; se retomará al reanudar")
-            raise
+        except (CodexUnavailable, NeedsAI) as pause:
+            _keep_pending(folder, journal, key, previous, slug, pause)
+            if isinstance(pause, CodexUnavailable):
+                raise
+            logger.info("Referencia %s pendiente para Codex: %s", row["Part Numbers"], pause)
+            count("references_left_for_ai")
+            awaiting.append({"reference": row["Part Numbers"], "reason": str(pause)})
+            continue
         except BaseException as error:
             name = type(error).__name__
             journal[key].update(status="interrupted", reason=name)
@@ -144,3 +165,4 @@ def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
         reports = evidence_reports(root)
         # Guardar la propuesta después de cada referencia para poder reanudar.
         reconcile(frame, info, folder, reports, target_slug=slug)
+    return awaiting

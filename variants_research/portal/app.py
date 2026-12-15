@@ -23,6 +23,7 @@ from .terminal import Screen, busy, read_command
 
 OUTCOMES = {0: "Operación completada; consulte los pendientes del catálogo por separado",
             2: "El producto solicitado requiere revisión; consulte el plan o el motivo del motor",
+            4: "Terminado sin usar cuota; lo que no se pudo demostrar queda pendiente para Codex",
             3: "Codex no está disponible; el avance quedó guardado y puede continuar más tarde",
             130: "Proceso interrumpido"}
 HELP = ("  Pulsa el número de una opción: se ejecuta sin Enter. Las teclas no cambian de significado.",
@@ -87,12 +88,14 @@ class Portal:
         external = kind in EXTERNAL_KINDS
         if external and self.offline:
             raise ValueError("El modo local no realiza consultas externas. Reinicie sin --offline.")
-        if external and self.engine is None:
+        uses_ai = external and not action.get("local")
+        if uses_ai and self.engine is None:
             raise ValueError("Conecte la sesión de ChatGPT antes de investigar: escriba sesión.")
         args = command(action, self.root)
         self.ui.say("\n  03 EJECUCIÓN · " + action["label"], "97")
         if external:
-            self.ui.say("  Usa la cuota de Codex/ChatGPT y consulta fuentes externas.", "90")
+            self.ui.say("  Usa la cuota de Codex/ChatGPT y consulta fuentes externas." if uses_ai else
+                        "  Consulta solo la web oficial de la marca. No usa Codex ni cuota.", "90")
         self.ui.say("  Ctrl+C interrumpe el proceso. La próxima apertura lee el estado persistido.\n", "90")
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
         with busy(self.ui, "Motor en marcha…"):
@@ -247,7 +250,7 @@ class Portal:
         self.ui.say("  También puedes escribir lo que necesitas y pulsar Enter, o ayuda.\n", "90")
 
     def _run_shortcut(self, option):
-        if option.key == "6":
+        if option.key == "7":
             return self._menu(only_results=False)
         if len(option.actions) == 1:
             return self.execute(option.actions[0])

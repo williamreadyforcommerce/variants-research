@@ -185,7 +185,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier persona pueda usarlo sin leer la guía.
 
-- [x] Adelanto (0.2.11): opciones por defecto al iniciar, ejecutadas con una sola tecla, con los pendientes del archivo en la tecla 1.
+- [x] Adelanto (0.2.11): opciones por defecto al iniciar, ejecutadas con una sola tecla, con los pendientes del archivo.
+- [x] Continuar sin IA (0.2.12): confirmar localmente lo que demuestra la ficha oficial y dejar a Codex solo el resto.
 - [ ] Rediseñar el panel inicial: avance del archivo de un vistazo, un único siguiente paso recomendado y lenguaje sin términos técnicos ni rutas internas.
 - [ ] Mostrar el progreso durante la ejecución: producto actual, terminados, tiempo estimado y consumo, con un resumen claro al acabar.
 - [ ] Simplificar la revisión: comparar antes y después, resaltar los cambios y decidir con una tecla.
@@ -235,6 +236,7 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 - **0.2.9** · Paquete Python, `runs/` organizado por función, identidad estable de los exports y linter.
 - **0.2.10** · Paquete por capas, funciones acotadas y retirada de código obsoleto, sin cambios en los resultados.
 - **0.2.11** · Opciones de una sola tecla en el portal y muestra que conserva sus pendientes si Codex no está disponible.
+- **0.2.12** · Investigación sin IA ni cuota, con Codex reservado para lo que no se puede demostrar localmente.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

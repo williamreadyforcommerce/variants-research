@@ -1,8 +1,6 @@
 """Opciones por defecto del portal: cada tecla conserva siempre el mismo significado."""
 from dataclasses import dataclass, field
 
-from .commands import EXTERNAL_KINDS
-
 
 @dataclass(frozen=True)
 class Shortcut:
@@ -20,35 +18,36 @@ def shortcuts(state, actions):
         return [action for action in found if action]
 
     options = [
-        Shortcut("1", "Continuar con los pendientes",
-                 available(_pilot, _named("investigate_export"), _named("pilot"), _named("research"))),
-        Shortcut("2", "Revisar resultados y decidir", available(_named("review_export"))),
-        Shortcut("3", "Ver la propuesta", available(_named("proposal"), _named("result"))),
-        Shortcut("4", "Ver tiempos y consumo", available(_named("metrics"))),
+        Shortcut("1", "Continuar sin IA", available(_pilot("run_pilot_local"), _named("investigate_local"))),
+        Shortcut("2", "Continuar con Codex",
+                 available(_pilot("run_pilot"), _named("investigate_export"), _named("pilot"), _named("research"))),
+        Shortcut("3", "Revisar resultados y decidir", available(_named("review_export"))),
+        Shortcut("4", "Ver la propuesta", available(_named("proposal"), _named("result"))),
+        Shortcut("5", "Ver tiempos y consumo", available(_named("metrics"))),
     ]
     return [*(option for option in options if option.actions),
-            Shortcut("5", "Actualizar el panel", [actions["status"]]),
-            Shortcut("6", "Ver todas las opciones"),
+            Shortcut("6", "Actualizar el panel", [actions["status"]]),
+            Shortcut("7", "Ver todas las opciones"),
             Shortcut("0", "Salir")]
 
 
 def describe(option):
     """Texto de la opción, con lo que falta y si consume cuota."""
-    if option.key != "1":
+    if option.key not in {"1", "2"}:
         return option.label
     if len(option.actions) > 1:
         return option.label + " · elegir archivo"
     action = option.actions[0]
     detail = (f"muestra de {action['size']} productos, faltan {action['remaining']}"
               if action["kind"] == "run_mixed_pilot" else "siguiente paso del archivo")
-    return f"{option.label} · {detail}" + (" (usa cuota de Codex)" if action["kind"] in EXTERNAL_KINDS else "")
+    return f"{option.label} · {detail} " + ("(no usa cuota)" if action.get("local") else "(usa cuota)")
 
 
 def _named(prefix):
     return lambda actions, number: actions.get(f"{prefix}:{number}")
 
 
-def _pilot(actions, number):
+def _pilot(prefix):
     """La primera muestra fija del archivo que todavía tiene productos sin terminar."""
-    return next((action for key, action in actions.items()
-                 if key.startswith(f"run_pilot:{number}:") and action["remaining"]), None)
+    return lambda actions, number: next((action for key, action in actions.items() if key.startswith(
+        f"{prefix}:{number}:") and action["remaining"]), None)

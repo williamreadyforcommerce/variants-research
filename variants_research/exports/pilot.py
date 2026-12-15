@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..catalog import digest
+from ..research.local import LocalReviewer
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
 from .evidence import evidence_reports
@@ -13,6 +14,7 @@ from .status import REVIEWED
 from .workflow import prepare, workflow
 
 FINISHED = {"completed", "needs_review"}
+NEEDS_AI = "needs_ai"  # sin IA no se pudo demostrar; solo Codex lo retoma
 
 
 def prepare_pilot(path, root, *, size=12, slugs=None, mapping=None):
@@ -82,15 +84,17 @@ def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None):
     journal_path = Path(manifest_path).with_suffix(".progress.json")
     journal = read_json(journal_path, {})
     selection = manifest["slugs"]
+    skipped = FINISHED | ({NEEDS_AI} if isinstance(engine, LocalReviewer) else set())
     try:
         for slug in selection:
-            if journal.get(slug, {}).get("state") in FINISHED:
+            if journal.get(slug, {}).get("state") in skipped:
                 count("products_resumed")
                 continue
             journal[slug] = {"state": "started", "updated_at": datetime.now(UTC).isoformat()}
             atomic_json(journal_path, journal)
             result = workflow(path, root, slug=slug, investigate=True, mapping=mapping, engine=engine)
-            journal[slug] = {"state": result["status"], "updated_at": datetime.now(UTC).isoformat()}
+            journal[slug] = {"state": NEEDS_AI if result.get("needs_ai") else result["status"],
+                             "updated_at": datetime.now(UTC).isoformat()}
             atomic_json(journal_path, journal)
     finally:
         # Reconstruir siempre con toda la muestra: no perder propuestas de productos anteriores.
@@ -99,6 +103,7 @@ def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None):
     states = [ledger["products"][slug]["Status"] for slug in selection]
     combined["pilot"] = {"manifest": str(Path(manifest_path)), "size": len(selection),
                          "processed": sum(journal.get(s, {}).get("state") in FINISHED for s in selection),
+                         "needs_ai": sum(journal.get(s, {}).get("state") == NEEDS_AI for s in selection),
                          "mode": "technical", "manual_audit_pending": any(s not in REVIEWED for s in states),
                          "validated_products": states.count("validated"), "rejected_products": states.count("rejected")}
     return combined

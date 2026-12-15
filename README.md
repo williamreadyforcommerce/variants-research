@@ -14,15 +14,18 @@ El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marc
 
 | Tecla | Acción |
 | --- | --- |
-| `1` | Continuar con los pendientes: la muestra fija sin terminar o, si no hay, el siguiente producto. Usa cuota de Codex |
-| `2` | Revisar resultados y decidir |
-| `3` | Ver la propuesta |
-| `4` | Ver tiempos y consumo |
-| `5` | Actualizar el panel |
-| `6` | Ver todas las opciones |
+| `1` | Continuar sin IA: investiga la muestra fija o el siguiente producto en la web oficial. No usa cuota |
+| `2` | Continuar con Codex: lo que sigue pendiente, incluido lo que la tecla 1 no pudo demostrar. Usa cuota |
+| `3` | Revisar resultados y decidir |
+| `4` | Ver la propuesta |
+| `5` | Ver tiempos y consumo |
+| `6` | Actualizar el panel |
+| `7` | Ver todas las opciones |
 | `0` | Salir |
 
 Solo aparecen las disponibles. Si hay varios archivos compatibles, pregunta cuál. Si Codex deja de responder por cuota o sesión, la corrida se detiene y el producto sigue pendiente.
+
+La opción sin IA requiere que el sitio oficial de la marca ya se haya localizado una vez con Codex. Solo confirma familias cuya ficha vincula cada referencia con sus opciones; el resto sigue pendiente con su motivo. Todo queda igualmente para revisión. En la línea de comandos es `--local`, junto a `--investigate-export` o `--run-mixed-pilot`.
 
 También puedes escribir una petición y pulsar Enter, por ejemplo:
 

@@ -7,7 +7,7 @@ from ..policy import literal
 EXPORT_MODES = {"inspect_export", "reconcile_export", "investigate_export", "prepare_mixed_pilot",
                 "run_mixed_pilot", "review_export", "metrics"}
 FILE_KINDS = {"research", "refresh", "pilot", "export"} | EXPORT_MODES
-# Usan la cuota de Codex y consultan sitios externos.
+# Consultan sitios externos y usan la cuota de Codex, salvo las acciones marcadas `local`.
 EXTERNAL_KINDS = {"research", "refresh", "pilot", "brand", "investigate_export", "run_mixed_pilot"}
 
 
@@ -44,6 +44,8 @@ def _export_options(action, root):
         options.append("--slug=" + action["slug"])
     if action.get("refresh"):
         options.append("--refresh")
+    if action.get("local"):
+        options.append("--local")
     if action.get("retry"):
         options.append("--retry-review")
     if kind == "prepare_mixed_pilot":

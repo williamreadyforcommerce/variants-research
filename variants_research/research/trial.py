@@ -16,8 +16,9 @@ from ..review import validate
 from ..storage import atomic_json
 from ..telemetry import Run, count
 from .browser import Browser
-from .discovery import discover
+from .discovery import discover, saved_site
 from .indexed import candidates, indexed
+from .local import LocalReviewer, NeedsAI
 from .sources import allowed, structured
 
 
@@ -290,11 +291,13 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export
     out.mkdir(parents=True, exist_ok=True)
     report = {"product": item, "status": "review", "candidates": [], "csv": str(out / "prueba.csv")}
     rows = []
+    local = isinstance(engine, LocalReviewer)
     cache_dir(root).mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(cache_dir(root) / "pages.sqlite3")) as db:
         db.execute("CREATE TABLE IF NOT EXISTS trials(sku, report, stamp DEFAULT CURRENT_TIMESTAMP)")
         try:
-            site = discover(item["Brands"], engine, root, flat=True)
+            site = (saved_site(item["Brands"], root, flat=True) if local
+                    else discover(item["Brands"], engine, root, flat=True))
             with Browser([], site=site, pause=gap, retries=0, parser=lambda p: dict(status="ok", html=p.content())) as browser:
                 reader = Reader(browser, db, refresh)
                 report["visits"] = reader.log
@@ -302,7 +305,7 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export
                     rows = research(reader, site, item, engine, report)
                 except ValueError as exc:
                     report["reason"] = str(exc)
-                    if "sample" in report:
+                    if "sample" in report and not local:
                         data = indexed(engine, db, site["catalog"], item["Part Numbers"])
                         if data:
                             report["indexed_only"] = data
@@ -315,6 +318,10 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export
             raise  # Sin respuesta de Codex no hay resultado que guardar para la referencia.
         except (RuntimeError, ValueError) as exc:
             report["error"] = str(exc)
+        if local:
+            if report["status"] != "confirmed":
+                raise NeedsAI(report.get("reason") or report.get("error", "Sin evidencia suficiente"))
+            report["reviewer"] = LocalReviewer.version
         report["rows"] = len(rows)
         if export:
             try:
