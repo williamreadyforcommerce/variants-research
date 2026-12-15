@@ -17,13 +17,16 @@ from ..telemetry import Run, latest
 from .assistant import interpret
 from .commands import EXTERNAL_KINDS, command
 from .locking import portal_lock
+from .shortcuts import describe, shortcuts
 from .state import relative, snapshot
-from .terminal import Screen, busy
+from .terminal import Screen, busy, read_command
 
 OUTCOMES = {0: "Operación completada; consulte los pendientes del catálogo por separado",
             2: "El producto solicitado requiere revisión; consulte el plan o el motivo del motor",
+            3: "Codex no está disponible; el avance quedó guardado y puede continuar más tarde",
             130: "Proceso interrumpido"}
-HELP = ("  Escribe lo que quieres hacer. La IA usa archivos, avances y últimos turnos.",
+HELP = ("  Pulsa el número de una opción: se ejecuta sin Enter. Las teclas no cambian de significado.",
+        "  Escribe lo que quieres hacer. La IA usa archivos, avances y últimos turnos.",
         "  menú permite elegir sin IA; resultados muestra informes; estado refresca archivos.",
         "  Cada instrucción libre consume cuota. El historial local queda en runs/state/portal/.",
         "  XLSX: un single sin opciones. CSV: piloto configurado de 10–20 SKU.")
@@ -216,21 +219,47 @@ class Portal:
 
     def loop(self):
         self.connect()
-        self.ui.panel(snapshot(self.root)[0], self.session)
+        state, actions = snapshot(self.root)
+        self.ui.panel(state, self.session)
         if self.history:
-            self.ui.say("  Último paso: " + self.history[-1]["text"][:240] + "\n", "90")
+            self.ui.say("\n  Último paso: " + self.history[-1]["text"][:240], "90")
         while True:
-            message = input("  Tú › ").strip()
+            options = {option.key: option for option in shortcuts(state, actions)}
+            self._show_shortcuts(options.values())
+            message = read_command("  Tú › ", options.keys())
             if not message:
                 continue
             if message.casefold() in {"salir", "exit", "quit", "0"}:
                 return
             try:
-                answer = self._respond(message)
+                option = options.get(message)
+                answer = self._run_shortcut(option) if option else self._respond(message)
                 if answer is not None:
-                    self.remember(message, answer)
+                    self.remember(option.label if option else message, answer)
+                    state, actions = snapshot(self.root)
             except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
                 self.ui.say("\n  Atención · " + str(exc) + "\n", "33")
+
+    def _show_shortcuts(self, options):
+        self.ui.say("\n  ¿Qué quieres hacer? Pulsa un número", "97")
+        for option in options:
+            self.ui.say(f"  [{option.key}] {describe(option)}", "97" if option.key == "1" else "36")
+        self.ui.say("  También puedes escribir lo que necesitas y pulsar Enter, o ayuda.\n", "90")
+
+    def _run_shortcut(self, option):
+        if option.key == "6":
+            return self._menu(only_results=False)
+        if len(option.actions) == 1:
+            return self.execute(option.actions[0])
+        files = {str(i): action for i, action in enumerate(option.actions[:9], 1)}
+        for key, action in files.items():
+            self.ui.say(f"  [{key}] {action['label']}", "97")
+        choice = read_command("  ¿Qué archivo? (Enter vuelve) › ", files.keys())
+        if not choice:
+            return None
+        if choice not in files:
+            raise ValueError("Elija uno de los números mostrados.")
+        return self.execute(files[choice])
 
     def _respond(self, message):
         """Resultado que se recuerda, o None si no hubo ninguna acción."""

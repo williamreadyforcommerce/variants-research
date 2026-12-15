@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from openpyxl import load_workbook
 
 from ..catalog import digest, output_row
+from ..codex import CodexUnavailable
 from ..paths import cache_dir, evidence_dir
 from ..policy import literal, load_rules, normalize
 from ..review import validate
@@ -310,6 +311,8 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export
                                                (data["url"].split("#")[0],)).fetchone()
                             if prior:
                                 report["document_status"] = prior[0]
+        except CodexUnavailable:
+            raise  # Sin respuesta de Codex no hay resultado que guardar para la referencia.
         except (RuntimeError, ValueError) as exc:
             report["error"] = str(exc)
         report["rows"] = len(rows)

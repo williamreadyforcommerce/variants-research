@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from .catalog import digest, local_sample, sample
-from .codex import Codex
+from .codex import Codex, CodexUnavailable
 from .exports.audit import decide, review_case
 from .exports.families import export_family
 from .exports.pilot import prepare_pilot, run_pilot
@@ -120,6 +120,9 @@ def main(argv=None):
     except KeyboardInterrupt:
         logger.warning("Proceso interrumpido. Repita el mismo comando para reanudar.")
         return 130
+    except CodexUnavailable as exc:
+        logger.error("%s El avance quedó guardado; repita la misma operación cuando Codex esté disponible.", exc)
+        return 3
     except (OSError, ValueError, RuntimeError, sqlite3.Error, csv.Error) as exc:
         logger.error("%s", exc)
         return 2

@@ -32,6 +32,10 @@ def codex_binary():
     raise RuntimeError("No se encontró Codex CLI nativo. Instale Codex o defina VARIANTS_CODEX_BIN.")
 
 
+class CodexUnavailable(RuntimeError):
+    """Codex no puede atender consultas (cuota, sesión o instalación); no dice nada del producto."""
+
+
 class Codex:
     """Solo admite la sesión local de ChatGPT. La demo predeterminada es independiente."""
 
@@ -51,10 +55,12 @@ class Codex:
             result = subprocess.run([self.binary, *args], input=data, capture_output=True,
                                     encoding="utf-8", errors="replace", env=self.env, cwd=cwd,
                                     timeout=timeout, shell=False, check=False)
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except subprocess.TimeoutExpired as exc:
             raise RuntimeError("No se completó la llamada de consola. Revisar sesión o tiempo.") from exc
+        except OSError as exc:
+            raise CodexUnavailable("No se pudo iniciar Codex CLI. Revisar su instalación.") from exc
         if result.returncode:
-            raise RuntimeError("Codex CLI no completó la consulta. Comprobar sesión, versión y cuota.")
+            raise CodexUnavailable("Codex CLI no completó la consulta. Comprobar sesión, versión y cuota.")
         return result
 
     def request(self, prompt, schema_def, *, search=False):

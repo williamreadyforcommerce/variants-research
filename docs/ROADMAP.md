@@ -87,7 +87,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 | 70–75 | Contrato del CSV | Plantilla aceptada y reglas de SKU | Ambos |
 | 75–85 | Piloto revisado de 10 a 20 productos | Preparación del archivo y fuentes | Ambos |
 | 85–95 | Lote completo de una marca | Piloto y formato aprobados | Ambos |
-| 95–100 | Versión reproducible y cierre | Conciliación y validación final | Ambos |
+| 95–98 | Portal de terminal simplificado | Experiencia del piloto y del lote | Desarrollo |
+| 98–100 | Versión reproducible y cierre | Conciliación y validación final | Ambos |
 
 **Orden de trabajo acordado.** Primero se completa el motor con datos ficticios y se comprueban sus reglas. El archivo local se introduce al iniciar la preparación del piloto. El estado de una tarea de prueba no certifica la integración con fabricantes ni con el PIM.
 
@@ -180,7 +181,20 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 **Se avanza cuando** no hay productos sin contabilizar y ningún pendiente aparece en el archivo. Cada fila se puede rastrear y se ha descartado duplicar variantes del PIM.
 
-## 10. Publicar la versión y cerrar
+## 10. Simplificar el portal de la terminal
+
+Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier persona pueda usarlo sin leer la guía.
+
+- [x] Adelanto (0.2.11): opciones por defecto al iniciar, ejecutadas con una sola tecla, con los pendientes del archivo en la tecla 1.
+- [ ] Rediseñar el panel inicial: avance del archivo de un vistazo, un único siguiente paso recomendado y lenguaje sin términos técnicos ni rutas internas.
+- [ ] Mostrar el progreso durante la ejecución: producto actual, terminados, tiempo estimado y consumo, con un resumen claro al acabar.
+- [ ] Simplificar la revisión: comparar antes y después, resaltar los cambios y decidir con una tecla.
+- [ ] Reducir y agrupar el menú completo; ocultar lo avanzado y explicar cada error con la acción que lo resuelve.
+- [ ] Probarlo con una persona que no conozca el proyecto y corregir lo que no entienda.
+
+**Se avanza cuando** esa persona puede continuar los pendientes, revisar un resultado y localizar el archivo final sin ayuda.
+
+## 11. Publicar la versión y cerrar
 
 - [ ] Validar el único CSV final con el contrato vigente. Registrar cantidad de productos por estado, filas, huella del archivo, versión y fecha. Mantener SQLite y el CSV en almacenamiento local controlado.
 - [ ] Actualizar la guía con instalación, comando, diagnóstico, límites y cambios. Ejecutar las pruebas desde un clon limpio. Revisar el contenido del commit y comparar el identificador publicado con el local.
@@ -220,6 +234,7 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - **0.2.8** · Status propio del programa, medición persistente de corridas y revisión guiada con decisiones vinculadas a evidencia/propuesta.
 - **0.2.9** · Paquete Python, `runs/` organizado por función, identidad estable de los exports y linter.
 - **0.2.10** · Paquete por capas, funciones acotadas y retirada de código obsoleto, sin cambios en los resultados.
+- **0.2.11** · Opciones de una sola tecla en el portal y muestra que conserva sus pendientes si Codex no está disponible.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

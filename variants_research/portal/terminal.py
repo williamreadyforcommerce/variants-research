@@ -57,9 +57,36 @@ class Screen:
         if state["warnings"]:
             for warning in state["warnings"]:
                 self.say("  Aviso: " + warning, "33")
-        self.say("\n  ¿Qué quieres hacer?", "97")
-        self.say('  Ejemplo: «Continuemos la investigación del primer archivo».', "90")
-        self.say("  menú · estado · resultados · roadmap · ayuda · sesión · salir\n", "90")
+
+
+def read_command(prompt, keys):
+    """Una tecla de `keys` responde al instante; cualquier otra empieza una frase terminada en Enter."""
+    if os.name != "nt" or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return input(prompt).strip()
+    import msvcrt
+    print(prompt, end="", flush=True)
+    char, text = msvcrt.getwch(), ""
+    # Si ya hay más caracteres en espera es un texto pegado, no una tecla.
+    if char in keys and not msvcrt.kbhit():
+        print(char)
+        return char
+    while char not in "\r\n":
+        if char == "\x03":
+            raise KeyboardInterrupt
+        if char == "\x1a":
+            raise EOFError
+        if char in "\x00\xe0" and msvcrt.kbhit():
+            msvcrt.getwch()  # flechas y teclas de función
+        elif char == "\b":
+            if text:
+                text = text[:-1]
+                print("\b \b", end="", flush=True)
+        elif char.isprintable():
+            text += char
+            print(char, end="", flush=True)
+        char = msvcrt.getwch()
+    print()
+    return text.strip()
 
 
 @contextmanager

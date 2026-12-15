@@ -12,6 +12,7 @@ from ..catalog import digest, local_sample
 from ..exports.evidence import evidence_reports
 from ..exports.families import apply_evidence, read_export
 from ..exports.inventory import MAX_REFERENCES, child_indexes, pilot_candidates
+from ..exports.pilot import FINISHED
 from ..exports.workflow import inspect_local
 from ..paths import PROJECT, cache_dir, evidence_dir, evidence_files
 from ..research.trial import read_one
@@ -288,11 +289,14 @@ class _Snapshot:
                          "sin investigar todavía", input=entry["path"], size=size)
         manifests = sorted(p for p in folder.glob("piloto-*.json") if not p.name.endswith(".progress.json"))
         for position, manifest in enumerate(manifests, 1):
-            size = read_json(manifest)["size"]
+            data = read_json(manifest)
+            size, progress = data["size"], read_json(manifest.with_suffix(".progress.json"), {})
+            remaining = sum(progress.get(slug, {}).get("state") not in FINISHED for slug in data["slugs"])
             self._action(f"run_pilot:{number}:{position}", "run_mixed_pilot",
                          f"Ejecutar o reanudar muestra técnica {position} de {size} productos "
                          f"del archivo {number}; usa cuota",
-                         input=entry["path"], manifest=relative(manifest, self.root))
+                         input=entry["path"], manifest=relative(manifest, self.root), size=size,
+                         remaining=remaining)
         if manifests:
             entry["pilot_samples"] = len(manifests)
 

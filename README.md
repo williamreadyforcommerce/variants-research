@@ -10,7 +10,21 @@ npm run variants-research
 
 El lanzador usa automáticamente el Python de `.venv`. No necesita `npm install` ni dependencias Node adicionales. Se requiere Node 18 o posterior y el entorno Python descrito en Instalación. También admite `npm run portal` o `python -m variants_research.portal` con el entorno activado.
 
-El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marcas, los informes vinculados y los lotes guardados. Después puedes escribir, por ejemplo:
+El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marcas, los informes vinculados y los lotes guardados. Debajo ofrece las opciones por defecto, que se ejecutan al pulsar la tecla, sin Enter:
+
+| Tecla | Acción |
+| --- | --- |
+| `1` | Continuar con los pendientes: la muestra fija sin terminar o, si no hay, el siguiente producto. Usa cuota de Codex |
+| `2` | Revisar resultados y decidir |
+| `3` | Ver la propuesta |
+| `4` | Ver tiempos y consumo |
+| `5` | Actualizar el panel |
+| `6` | Ver todas las opciones |
+| `0` | Salir |
+
+Solo aparecen las disponibles. Si hay varios archivos compatibles, pregunta cuál. Si Codex deja de responder por cuota o sesión, la corrida se detiene y el producto sigue pendiente.
+
+También puedes escribir una petición y pulsar Enter, por ejemplo:
 
 - «¿Qué podemos hacer con el primer archivo?»
 - «Continuemos con los productos faltantes del primer archivo».

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..catalog import digest
-from ..codex import Codex
+from ..codex import Codex, CodexUnavailable
 from ..paths import evidence_dir, export_dir
 from ..policy import load_rules, normalize
 from ..research.trial import trial
@@ -114,11 +114,20 @@ def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
         item = {"Brands": group["brand"], "Part Numbers": row["Part Numbers"],
                 "SKU": row["SKU"] or "local-" + digest([info["sha256"], index])[:12],
                 "Title": records[group["indexes"][0]]["Title"]}
+        previous = journal.get(key)
         journal[key] = {"slug": slug, "source_row": index + 2, "status": "started"}
         atomic_json(journal_path, journal)
         mark_researching(folder, slug)
         try:
             report = trial(None, group["brand"], Path(root), engine, item=item, refresh=refresh)
+        except CodexUnavailable:
+            # No es un intento: la referencia sigue pendiente y se consultará al reanudar.
+            journal.pop(key)
+            if previous:
+                journal[key] = previous
+            atomic_json(journal_path, journal)
+            mark_researching(folder, slug, status="pending", reason="Codex no disponible; se retomará al reanudar")
+            raise
         except BaseException as error:
             name = type(error).__name__
             journal[key].update(status="interrupted", reason=name)
