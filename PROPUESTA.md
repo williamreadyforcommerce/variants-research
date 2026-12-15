@@ -9,6 +9,14 @@ Construir una herramienta local de consola en Python. Recibirá un archivo del e
 3. La IA recibe solo el resumen del modelo y las evidencias relevantes. Responde con identificadores de evidencia y una decisión. Python comprueba identidad, combinación literal, procedencia, contradicciones y duplicados. La IA no genera SKU ni ejecuta acciones del navegador.
 4. Cada producto se guarda en una transacción. Al reanudar se aprovechan páginas y decisiones guardadas. El CSV se reconstruye desde los resultados válidos y se reemplaza de forma atómica.
 
+## Criterios iniciales de investigación
+
+El motor aplica [las reglas del proyecto](reglas/variantes.json) antes de interpretar la evidencia. El primer recorrido busca las combinaciones ya agrupadas por el fabricante. El segundo busca fichas individuales de la misma marca y modelo y compara sus referencias y atributos. La IA interpreta la evidencia y elige la siguiente consulta permitida. Python controla la navegación y verifica cada combinación exacta.
+
+Un grupo admite entre una y tres opciones. Por ejemplo, Color, Voltaje y Potencia. Cada referencia tiene un valor por opción. Si aparece una cuarta dimensión, el grupo completo queda en revisión. La cantidad de valores de una opción no está limitada a tres.
+
+SQLite conserva el texto y la huella de las reglas utilizadas. Si se actualizan, la nueva investigación empieza con la política revisada y las decisiones anteriores se conservan por separado.
+
 ## Decisiones pendientes
 
 Usar únicamente el próximo export local elegido por el responsable. Confirmar la señal de optimización, el total de productos por marca, la relación padre-hijo y los identificadores alternos. Acordar la plantilla vigente de importación y las reglas para crear o relacionar SKU. Hasta entonces la salida lleva el nombre **de prueba** y la marca queda sin elegir.

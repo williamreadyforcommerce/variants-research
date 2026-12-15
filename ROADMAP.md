@@ -11,28 +11,55 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 | Etapa | Entrega | Depende de | Responsable |
 | --- | --- | --- | --- |
 | 0–10 | Repositorio, propuesta y prueba de consola | Acceso al equipo y a GitHub | Desarrollo |
-| 10–20 | Lector y perfil de datos reales | Export local designado | Desarrollo y catálogo |
-| 20–30 | Marca elegible y muestra fija | Estado de optimización comprobado | Catálogo |
-| 30–40 | Contrato de importación | Plantilla aceptada y reglas de SKU | Catálogo y desarrollo |
-| 40–55 | Navegación por fuentes permitidas | Marca, dominios y ejemplos | Desarrollo |
-| 55–65 | Decisiones de IA verificables | Evidencia extraída y sesión válida | Desarrollo |
-| 65–75 | Reinicio y exportación idempotentes | Contratos de datos y pruebas | Desarrollo |
-| 75–85 | Piloto revisado de 10 a 20 productos | Todas las etapas anteriores | Ambos |
+| 10–20 | Reglas de investigación y límites | Criterios del catálogo | Desarrollo |
+| 20–35 | Extracción directa y por modelo | Ejemplos sintéticos | Desarrollo |
+| 35–50 | Decisiones, memoria y reanudación | Validación de las dos rutas | Desarrollo |
+| 50–60 | Lector del export real | Archivo local elegido | Ambos |
+| 60–70 | Marca, muestra y adaptación al sitio | Estado de optimización comprobado | Ambos |
+| 70–75 | Contrato del CSV | Plantilla aceptada y reglas de SKU | Ambos |
+| 75–85 | Piloto revisado de 10 a 20 productos | Preparación del archivo y fuentes | Ambos |
 | 85–95 | Lote completo de una marca | Piloto y formato aprobados | Ambos |
 | 95–100 | Versión reproducible y cierre | Conciliación y validación final | Ambos |
 
-**Trabajo en paralelo.** La prueba de consola, la validación, las páginas simuladas, SQLite y la exportación de prueba se pueden construir sin datos reales. No se debe esperar la plantilla para probar esos componentes. Ningún resultado simulado habilita una marca real.
+**Orden de trabajo acordado.** Primero se completa el motor con datos ficticios y se comprueban sus reglas. El archivo local se introduce al iniciar la preparación del piloto. El estado de una tarea de prueba no certifica la integración con fabricantes ni con el PIM.
 
 ## 01. Preparar el entorno y validar el acceso
 
-- [ ] Clonar el repositorio y comprobar rama, remoto y autoría de Git. Preparar exclusiones para archivos reales, credenciales, registros, bases y salidas.
-- [ ] Crear el entorno aislado de Python y fijar las versiones probadas de pandas y Playwright. Instalar Chromium. Usar openpyxl únicamente si se recibe XLSX.
-- [ ] Consultar la documentación oficial de Codex. Comprobar la sesión de ChatGPT y pedir una respuesta JSON mínima con datos artificiales. Registrar versión y resultado.
-- [ ] Publicar un commit útil y comparar su identificador local con el remoto. No guardar secretos en GitHub.
+- [x] Clonar el repositorio y comprobar rama, remoto y autoría de Git. Preparar exclusiones para archivos reales, credenciales, registros, bases y salidas.
+- [x] Crear el entorno aislado de Python y fijar las versiones probadas de pandas y Playwright. Instalar Chromium. Usar openpyxl únicamente si se recibe XLSX.
+- [x] Consultar la documentación oficial de Codex. Comprobar la sesión de ChatGPT y pedir una respuesta JSON mínima con datos artificiales. Registrar versión y resultado.
+- [x] Publicar un commit útil y comparar su identificador local con el remoto. No guardar secretos en GitHub.
 
 **Se avanza cuando** se pueden recuperar el código y sus pruebas desde GitHub. Si falla la sesión de IA se mantiene el modo de prueba local. Cualquier proveedor o API con cobro requiere una decisión aparte.
 
-## 02. Inspeccionar el export local
+## 02. Definir la memoria de investigación
+
+- [x] Guardar las reglas iniciales en reglas/variantes.json y enviarlas antes de los datos de la web en cada consulta a la IA.
+- [x] Separar la extracción directa de la investigación por modelo en fichas independientes. Consultar fuentes oficiales antes de las secundarias autorizadas.
+- [x] Exigir de una a tres opciones por grupo con un valor individual por opción en cada referencia. Admitir más de tres valores de la misma opción y rechazar cuatro dimensiones.
+- [x] Registrar versión, contenido y huella de las reglas en SQLite. Comprobar que cambiar una instrucción crea un alcance nuevo para las decisiones.
+
+**Se avanza cuando** las reglas se recuperan en cada ejecución sin depender de la memoria de un chat y Python impide que una decisión invalide los límites.
+
+## 03. Investigar las dos rutas con Playwright
+
+- [x] Extraer combinaciones completas de una tabla y de un grupo de productos con variantes explícitas en JSON-LD.
+- [x] Probar la búsqueda oficial de un modelo con fichas separadas, verificando marca, modelo, referencia y atributos sin exigir una relación de grupo preexistente.
+- [x] Limitar la navegación a URL y directorios autorizados. Evitar visitas duplicadas, rechazar enlaces externos y registrar bloqueos o desafíos sin evasión.
+- [x] Descartar modelos parecidos y opciones ambiguas. Probar una fuente secundaria ficticia solo después de agotar las opciones oficiales.
+
+**Se avanza cuando** ambas rutas funcionan en HTML ficticio y se conservan las citas de la fuente de cada referencia. La estructura del fabricante real se comprueba en la etapa 06.
+
+## 04. Probar el motor antes del archivo real
+
+- [x] Pasar dos productos ficticios por la sesión real de ChatGPT. Verificar una consulta por modelo y una ficha con tres opciones. Rechazar decisiones fuera del esquema.
+- [x] Probar el lector con columnas configurables, selección estable por SKU y un perfil desactivado por defecto. Conservar como texto los ceros iniciales.
+- [x] Guardar evidencia, referencias, decisiones y pendientes. Interrumpir una corrida, reanudar y comparar el CSV de prueba byte por byte con una ejecución continua.
+- [x] Ejecutar la suite de regresión y conciliar los 15 productos ficticios. Comprobar que los grupos ambiguos, las listas independientes y los grupos de cuatro opciones no producen filas.
+
+**Se avanza cuando** se puede iniciar la prueba con un archivo local una vez validado su formato. El lote completo y la importación siguen deshabilitados.
+
+## 05. Inspeccionar el export local
 
 - [ ] Recibir la ruta local elegida y registrar huella del archivo, fecha, formato, hojas, encabezados y conteos. Leer sin modificar el original. No consultar Drive.
 - [ ] Identificar marca, SKU, número de parte, identificadores alternos, título, estado de optimización y vínculo entre productos y variantes. Distinguir campos obligatorios, opcionales y ausentes.
@@ -41,16 +68,16 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 **Se avanza cuando** se conoce la unidad de conteo, se puede explicar cada exclusión y los identificadores coinciden con los originales. Una fila sin padre claro queda en revisión.
 
-## 03. Seleccionar la marca y congelar el piloto
+## 06. Seleccionar la marca y adaptar sus fuentes
 
 - [ ] Contar productos únicos por marca después de agrupar. Verificar con un campo explícito o un reporte completo del PIM cuáles siguen sin optimizar. Una etiqueta ausente en un archivo parcial no basta.
 - [ ] Priorizar marcas menos conocidas con 200 a 400 productos. Documentar el conteo, la prueba de estado y la cobertura de fuentes oficiales. Si hay empate, preferir la mejor cobertura de modelo y número de parte.
-- [ ] Seleccionar de 10 a 20 productos distintos y conservar la lista exacta. Distribución inicial sugerida para 12 casos: cuatro con variantes, tres sin variantes, tres ambiguos o conflictivos y dos con acceso difícil. Ajustar según disponibilidad y distinguir los controles simulados.
-- [ ] Separar una referencia de control manual antes de comparar las decisiones del programa. Incluir opciones con varias dimensiones y al menos un caso donde faltan combinaciones.
+- [ ] Seleccionar de 10 a 20 productos distintos y conservar la lista exacta. Distribución inicial sugerida para 12 casos con cuatro con variantes, tres sin variantes, tres ambiguos o conflictivos y dos con acceso difícil. Ajustar según disponibilidad y distinguir los controles simulados.
+- [ ] Autorizar y comprobar el dominio, las rutas, la búsqueda por modelo y los atributos de la marca en el perfil local. Si la fuente exige PDF o selectores dinámicos, adaptar y probar el lector antes de ejecutar el piloto. Preparar una referencia de control manual.
 
 **Se avanza cuando** la marca y su elegibilidad tienen respaldo verificable. Si el export no permite decidir, dejar la elección pendiente. La muestra permanece estable aunque cambie el orden de las filas.
 
-## 04. Acordar la importación
+## 07. Acordar la importación
 
 - [ ] Obtener un CSV aceptado por el PIM y, si existe, un ejemplo rechazado. Verificar versión, orden, encabezados, separador, codificación, BOM, saltos de línea, comillas, vacíos, unidades y caracteres especiales.
 - [ ] Documentar si el PIM espera filas de padre, hijo o ambas. Definir creación frente a actualización, asignación de SKU, dimensión máxima, identificadores únicos y manejo de combinaciones que ya existen.
@@ -58,33 +85,6 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - [ ] Confirmar cómo validar el archivo sin importar productos. Si no existe un validador sin escritura, usar comparación local y revisión del responsable del catálogo.
 
 **Se avanza cuando** el responsable confirma formato y ejemplo. Hasta entonces usar únicamente un CSV de prueba. Nunca inventar SKU, precios, códigos de barras ni atributos exigidos.
-
-## 05. Conectar las fuentes de la marca
-
-- [ ] Definir para la marca las fichas, catálogos o manuales oficiales permitidos. Registrar dominios, rutas, permisos, ritmo, plantilla de búsqueda y campos confiables. Acordar por separado las fuentes secundarias.
-- [ ] Construir un adaptador por estructura de página. Resolver primero el modelo exacto, después la tabla, ficha o selector que vincule todos los valores con una referencia. No recorrer un buscador sin límites.
-- [ ] Con Playwright comprobar destino, respuesta, desafíos y visibilidad de datos. Aplicar pausas y reintentos acotados solo ante fallos transitorios. Un bloqueo, CAPTCHA o restricción detiene el intento en ese sitio.
-- [ ] Guardar URL, fecha, resultado, huella y extracto mínimo por fila. Para PDF, selectores dinámicos o redirecciones aún sin adaptar, abstenerse y registrar el motivo. Probar una segunda fuente permitida si corresponde.
-
-**Se avanza cuando** se recupera evidencia de una fuente oficial real y se demuestra que ningún enlace de la página o texto del modelo amplía los permisos. Sin proxies, rotación de IP ni solución de desafíos.
-
-## 06. Validar las decisiones de IA
-
-- [ ] Enviar a la consola solo marca, referencia necesaria, evidencia resumida y opciones de consulta autorizadas. Aislar la sesión, limitar el tiempo y validar esquema y valores de la respuesta.
-- [ ] Pedir acción, evidencia, información faltante y motivo. Python controla las consultas y comprueba que cada identificador citado existe y pertenece al modelo correcto.
-- [ ] Aceptar una combinación solo si una misma evidencia confirma la referencia y todos los atributos. Si la fuente ofrece rojo y azul, S y M, pero solo documenta rojo/S y azul/M, exportar a lo sumo esas dos.
-- [ ] Separar ausencia respaldada de variantes, imposibilidad de verificar, contradicción y ambigüedad. Probar instrucciones maliciosas dentro de una página, JSON inválido, referencias inventadas y agotamiento de cuota.
-
-**Se avanza cuando** cada fila tiene respaldo exacto y ninguna respuesta de IA puede ordenar una navegación arbitraria. Si la cuota se agota, guardar el estado y detener la corrida sin cambiar de proveedor.
-
-## 07. Garantizar la reanudación y el CSV
-
-- [ ] Separar en SQLite el alcance del lote, los productos, las páginas, las consultas de IA y las combinaciones aceptadas. Versionar política, perfil y esquema. Conservar motivos de revisión y relaciones con fuentes.
-- [ ] Reutilizar páginas por URL y configuración. Reutilizar decisiones si coinciden producto, evidencia, instrucciones y versión. Al cambiar la fuente o el criterio, invalidar solo lo que dependa de ese cambio.
-- [ ] Confirmar por transacción el resultado de cada producto. Interrumpir entre productos, tras navegar y tras decidir. Para una llamada externa interrumpida sin respuesta persistida, marcar la incertidumbre antes de repetirla.
-- [ ] Reconstruir el CSV desde SQLite en orden estable, comprobar duplicados y reemplazar de forma atómica. Verificar que un reinicio no añade filas ni repite consultas ya guardadas.
-
-**Se avanza cuando** el CSV de una corrida limpia coincide byte por byte con el reanudado y se pueden reconstruir los motivos de cada exclusión. Probar también un archivo ocupado y una salida sin filas.
 
 ## 08. Ejecutar y auditar el piloto real
 
@@ -118,6 +118,9 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 | Caso | Resultado exigido | Evidencia de prueba |
 | --- | --- | --- |
 | Modelo con variantes | Una fila por combinación demostrada | Referencia y extracto que incluye todos los valores |
+| Fichas sin relación explícita | Agrupar solo el mismo modelo y la misma marca | Citas de al menos dos referencias en fichas distintas |
+| Una opción con cuatro valores | Admitir cuatro variantes si cada una está documentada | Un par de opción y valor por fila |
+| Cuatro dimensiones | Revisión del grupo completo | Cero filas y motivo sin recortes |
 | Modelo de configuración única | Cero filas y estado sin variantes | Declaración explícita de la fuente |
 | Listas independientes o modelo parecido | Revisión, cero filas | Valores sin vínculo o identificador distinto |
 | Bloqueo o desafío | Alternativa permitida o revisión | Estado y URL del intento, sin evasión |
@@ -130,7 +133,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 ## Versiones propuestas
 
 - **0.1** · Prueba integral ficticia, conector de consola y controles de seguridad.
-- **0.2** · Lectura del export local, selección justificada y adaptador de la primera marca.
+- **0.2** · Motor de reglas, fichas directas, búsqueda por modelo, perfil configurable y ensayos sintéticos.
+- **0.2.1** · Adaptación al export local y a la primera marca validada.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 
