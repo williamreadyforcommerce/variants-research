@@ -1,0 +1,35 @@
+"""Constructores compartidos de datos ficticios; no dependen de módulos de prueba."""
+from variants_research.families import COLUMNS, read_table
+from variants_research.review import decision
+
+
+def business_records(path):
+    """Las pruebas de conservación comparan datos del catálogo, sin la nueva metadata Status."""
+    return read_table(path).drop(columns="Status", errors="ignore").to_dict("records")
+
+
+def row(**values):
+    return {**dict.fromkeys(COLUMNS, ""), **values}
+
+
+def single(slug="one", ref="001", sku="0001", **extra):
+    return row(Slug=slug, Title="General " + slug, Brands="Marca", SKU=sku,
+               **{"Part Numbers": ref, "Barcodes": "000009", **extra})
+
+
+def parent(slug="family", refs=("001", "002"), **extra):
+    rows = [row(Slug=slug, Title="General", Brands="Marca", **extra)]
+    rows += [row(Slug=slug, Title="Anterior " + ref, SKU="SKU-" + ref,
+                 **{"Part Numbers": ref, "Barcodes": "000" + ref,
+                    "Option 1 Name": "Color", "Option 1 Value": "Old-" + ref}) for ref in refs]
+    return rows
+
+
+def report(refs=("001", "002"), model="Modelo", family="F", **extra):
+    facts = [dict(kind="variant", brand="Marca", model=model, ref=ref, method="direct",
+                  id=ref, source="s", family=family, options=[["Color", "Color-" + ref]]) for ref in refs]
+    return {"status": "confirmed", "product": {"Brands": "Marca", "Part Numbers": refs[0]},
+            "evidence": {"brand": "Marca", "part": refs[0], "model": model, "facts": facts, "sources": []},
+            "decision": decision("confirmed", "Evidencia ficticia", list(refs)), **extra}
+
+

@@ -8,13 +8,13 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from browser import Browser, DETAIL, FIXTURES, SEARCH, demo_sources
-from catalog import DEMO, Product, digest, local_sample, output_row, sample
-from main import demo_revision, pilot
-from pipeline import run
-from policy import load_rules
-from review import Codex, collect, decision, simulated, validate
-from sources import Source, listing_url, plan_for, structured
+from variants_research.browser import DETAIL, FIXTURES, SEARCH, Browser, demo_sources
+from variants_research.catalog import DEMO, Product, digest, local_sample, output_row, sample
+from variants_research.main import demo_revision, pilot
+from variants_research.pipeline import run
+from variants_research.policy import load_rules
+from variants_research.review import Codex, collect, decision, simulated, validate
+from variants_research.sources import Source, listing_url, plan_for, structured
 
 PRODUCT = Product("0001", "Marca Demo", "M", "", "R1")
 APPROVAL = ({"status": "approved", "brand": PRODUCT.brand, "methods": ["direct"],
@@ -46,7 +46,7 @@ class OptionsTests(unittest.TestCase):
                 for i, color in enumerate(["Chrome", "White", "Black", "Gold"], 1)]
         status, _, rows = result(batch(data))
         self.assertEqual((status, len(rows)), ("confirmed", 4))
-        self.assertEqual(output_row("0001", "M", *rows[0])[3:], ["Acabado", "Chrome", "", "", "", ""])
+        self.assertEqual(output_row("0001", "M", *rows[0])[3:], ["Acabado", "Chrome", "", "", "", "", "New Product"])
 
     def test_order_alias_and_three_attributes(self):
         a = [["Color", "Black"], ["Tensión", "12 V"], ["Longitud", "1/2 in"]]
@@ -155,7 +155,7 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("Allow 8", after)
         self.assertNotIn("Allow 8", engine.run.call_args.args[0])
 
-    @patch("pipeline.inspect_site", return_value=APPROVAL)
+    @patch("variants_research.pipeline.inspect_site", return_value=APPROVAL)
     def test_rule_change_invalidates_decisions(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "rules.json"
@@ -192,8 +192,8 @@ class MemoryTests(unittest.TestCase):
             self.assertIn("0016", final["groups"]["review"])
             with final["csv"].open(encoding="utf-8", newline="") as fp:
                 records = list(csv.reader(fp))[1:]
-            self.assertTrue(all(len(r) == 9 and r[0] != "0016" for r in records))
-            self.assertEqual(len([r for r in records if r[0] == "0014" and not any(r[5:])]), 4)
+            self.assertTrue(all(len(r) == 10 and r[0] != "0016" and r[-1] == "New Product" for r in records))
+            self.assertEqual(len([r for r in records if r[0] == "0014" and not any(r[5:-1])]), 4)
             self.assertEqual(len([r for r in records if r[0] == "0015" and all(r)]), 2)
             with closing(sqlite3.connect(final["db"])) as db:
                 methods = dict(db.execute("SELECT method,count(*) FROM variants GROUP BY method"))
@@ -232,20 +232,20 @@ class ProfileTests(unittest.TestCase):
         for limit, approved in ((None, True), (12, True), (10, False)):
             with self.assertRaises(ValueError):
                 local_sample(self.path, "Marca Demo", limit, {**self.profile, "approved_pilot": approved})
-        with self.assertRaises(ValueError), patch("main.Codex") as engine:
+        with self.assertRaises(ValueError), patch("variants_research.main.Codex") as engine:
             pilot(self.path, "Marca Demo", 10, profile_path=self.root / "absent.json")
         engine.assert_not_called()
 
-    @patch("pipeline.inspect_site", return_value=APPROVAL)
+    @patch("variants_research.pipeline.inspect_site", return_value=APPROVAL)
     def test_configured_pilot_with_fake_sources_and_ai(self, _):
         profile_path = self.root / "profile.json"
         profile_path.write_text(json.dumps(self.profile))
         def read(url):
             ref = url.rsplit("/", 1)[1]
-            model = "M-%02d" % int(ref)
+            model = f"M-{int(ref):02d}"
             return {"status": "ok", "rows": [dict(row(ref, [["Voltage", "12 V"]]), model=model),
                                                dict(row(ref + "-B", [["Voltage", "24 V"]]), model=model)]}
-        with patch("main.Browser") as browser, patch("main.Codex", return_value=simulated):
+        with patch("variants_research.main.Browser") as browser, patch("variants_research.main.Codex", return_value=simulated):
             browser.return_value.__enter__.return_value.site = {}
             browser.return_value.__enter__.return_value.read.side_effect = read
             final = pilot(self.path, "Marca Demo", 10, profile_path=profile_path, output=self.root)

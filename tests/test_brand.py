@@ -6,11 +6,11 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
 
-from browser import Browser, CATALOG, DEMO_SITE, DETAIL, FIXTURES, demo_sources
-from catalog import Product
-from pipeline import run
-from review import simulated
-from sources import Source
+from variants_research.browser import DEMO_SITE, DETAIL, FIXTURES, Browser, demo_sources
+from variants_research.catalog import Product
+from variants_research.pipeline import run
+from variants_research.review import simulated
+from variants_research.sources import Source
 
 
 class BrandTests(unittest.TestCase):

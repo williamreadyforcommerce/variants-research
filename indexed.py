@@ -24,6 +24,8 @@ def indexed(engine, db, catalog, part):
     prior = db.execute("SELECT result FROM snippets WHERE id=? AND stamp>=datetime('now','-1 day')",
                        (key,)).fetchone()
     if prior:
+        from telemetry import count
+        count("index_cache_hits")
         data = json.loads(prior[0])
     else:
         data = engine.request(prompt, SCHEMA, search=True)

@@ -1,5 +1,53 @@
 # Registro de pruebas de Apollo
 
+## Status, medición y revisión guiada 0.2.8 · 15 de diciembre de 2026
+
+La suite completa pasó 137 pruebas locales, sin llamadas a la IA real. Se añadieron 14 pruebas de auditoría y cinco de medición. Cubren ignorar Status/Action recibidos como prueba de validación, diferenciar researched de validated, registrar responsable/huella/fecha, impedir validación sin evidencia, rechazar un traslado como unidad restaurando donante y destino, reabrir casos, invalidar revisiones ante evidencia modificada o eliminada, conservar el alcance seleccionado, exigir motivo de rechazo, flujo guiado local, guardas CLI y persistencia tras interrupción. Las mediciones prueban acumulación de operaciones hijas sin duplicación, solicitud CLI sin guardar prompts, fallos/interrupciones, visitas/bloqueos/429 y consulta por archivo.
+
+Se regeneró y consultó el primer caso real del Excel de Lewmar utilizando evidencia persistida: Status del programa = 2 productos de origen researched y 298 pending; ninguno validated. Los dos singles relacionados se muestran como un caso indivisible, con URL, hechos, filas de origen y propuesta. No se registró ninguna aceptación o rechazo manual de datos reales. El original continúa idéntico byte por byte; Excel y CSV propuestos tienen valores iguales, respetan el parent Re-Create y conservan los identificadores en la primera hija New Product.
+
+La corrida medida completó la reconstrucción con una referencia reutilizada, cero solicitudes nuevas de IA y cero visitas nuevas; el registro conserva la duración observada. La muestra fija se preparó de nuevo bajo reglas v1.6: 12 productos (10 singles y 2 parents, 21 referencias existentes), declarados sin investigar ni optimizar por el responsable. No hubo ejecución externa del piloto en esta validación. No se pide Data Optimized ni se toma un Status del archivo como avance.
+
+Quedan pendientes ejecutar la muestra real con mediciones y revisar el 100 % de sus casos, corregir las causas de errores/omisiones, auditar un traslado real entre parents y validar contrato PIM y asignación de SKU antes del lote completo. Las pruebas de validación/rechazo son sintéticas; no acreditan aprobación del catálogo real. Las métricas cuentan operaciones observadas y no estiman tokens ni saldo de la suscripción.
+
+## Conversión single → parent y muestra técnica fija 0.2.7 · 15 de diciembre de 2026
+
+La suite completa pasó 118 pruebas locales, sin llamadas a la IA real.
+
+La regla v1.5 conserva la fila del single convertido como parent Re-Create, sin fila Delete adicional ni parent New Product debajo. SKU, número de parte, código de barras y retail pasan a una primera hija New Product inmediatamente después. Se conservan Slug, Title, Brands y campos de parent. El validador verifica evidencia, correspondencia, orden y conservación exacta de los datos core; esta es la única excepción a la inmutabilidad de datos de las filas originales. Otros singles absorbidos y variantes trasladadas siguen conservando Delete en su origen.
+
+Se regeneró la propuesta del Excel de Lewmar: 395 filas, con un parent Re-Create en la primera fila y sus dos hijas New Product debajo («3 Button» y «5 Button»). El otro single de la referencia 68001006 conserva Delete en su fila original; 391 filas siguen con Action vacía. Se verificaron la igualdad de valores entre CSV y Excel, el traslado de identificadores a la primera hija, el antes completo en cambios.json y la copia original idéntica al archivo de files/. No hubo consultas externas nuevas para esta reconstrucción.
+
+Se implementaron preparación y ejecución/reanudación de muestra técnica fija de 10–20 productos del export mixto. Las pruebas nuevas cubren selección estable con singles/parents, límites y duplicados, rechazo de cambios de fuente/selección, reconstrucción de todas las propuestas de la muestra, interrupción y reanudación sin repetir productos terminados, CLI sin IA durante preparación y acciones del portal con bloqueo de ejecución externa en modo local. También se probó que la primera hija corresponde al single convertido aunque otro single de la misma familia aparezca antes en el archivo y que alterar su SKU incumple el validador.
+
+La muestra real de Lewmar quedó preparada con 12 productos de origen (10 singles y 2 parents, 21 referencias existentes), sin ejecutar su investigación externa. La elegibilidad de negocio, auditoría manual del 100 % y aceptación del contrato PIM siguen pendientes. La ejecución completa de la muestra se probó con informes ficticios y sin llamadas a la IA real.
+
+## Contrato Action y selección exacta 0.2.6 · 15 de diciembre de 2026
+
+La suite pasó 109 pruebas locales. Se incorporaron 18 pruebas nuevas de Action y se adaptaron los contratos anteriores al nuevo formato. Cubren creación de la columna, valores permitidos y posición existente, conversión con fila Delete intacta, títulos de nuevas variantes conforme al sample, No Change con evidencia, traslado entre parents, Re-Create del donante con hijas y Delete del parent vacío, separación, configuración única explícita, selección exacta del primer producto, resultado independiente de los pendientes globales, copia Excel, reintento/revalidación explícitos y rechazo determinista de mutaciones originales, borrados sin destino y Re-Create en un single. Los traslados entre parents se validan con evidencia sintética.
+
+Se procesó el primer producto del Excel real de Lewmar con `--investigate-export --product-number 1`, reutilizando el informe confirmado existente y sin nuevas consultas externas. El proceso devolvió código 0 y estado completed aunque el catálogo conserva 298 productos pendientes. La salida tiene 396 filas: las 393 originales, dos de ellas marcadas Delete, más tres filas New Product (parent y dos hijas). Las otras 391 filas llevan Action vacía porque su investigación sigue pendiente. Los títulos de las nuevas hijas son «3 Button» y «5 Button» y mantienen los SKU y códigos de barras de las filas originales.
+
+Se verificó que cada una de las 393 filas originales aparece exactamente una vez y que ninguna celda distinta de Action cambió. La copia original.xlsx coincide byte por byte con el archivo de files/. El CSV y el Excel propuestos se volvieron a leer y sus valores coinciden, incluidos identificadores con ceros iniciales. No se ejecutaron operaciones sobre el PIM. Quedan pendientes la auditoría de un traslado real entre parents, el contrato de importación y la muestra fija del piloto.
+
+## Export mixto y conservación 0.2.5 · 15 de diciembre de 2026
+
+`npm test` pasó las 91 pruebas locales. Se añadieron 18 casos del flujo mixto y uno del portal: CSV con separador alternativo y texto multilínea, conservación de ceros/NA, conversión de single, ampliación/corrección con valores anteriores, separación de parent con cobertura completa de evidencia, unión de singles existentes, columnas adicionales y sus roles, huérfanos, duplicados, referencias entre marcas, informes contradictorios, colisiones entre propuestas y reversión de uniones, invalidación por cambios, inspección sin IA, ensayo de investigación sin exportación y reanudación sin repetir llamadas en revisión o interrumpidas. Los casos de separación usan evidencia ficticia; no certifican todavía una separación real.
+
+Se inspeccionó el CSV completo de Lewmar: 393 filas, 300 productos por Slug, 276 singles, 24 parents y 93 hijas. Las 300 agrupaciones pasan la elegibilidad técnica del lector; esto no acredita su estado de optimización ni la validación de sus datos comerciales. El archivo no contiene un campo explícito de optimización.
+
+La reconstrucción local reutilizó el informe confirmado de las referencias 68001005 y 68001006, presentes como singles separados en el export completo. Propuso un parent común con las dos hijas existentes, conservando sus títulos, SKU y códigos de barras. La propuesta contiene 394 filas y 299 Slugs; los otros 298 productos quedan intactos para revisión/investigación. Se compararon las 369 combinaciones originales de SKU, número de parte y código de barras con la salida: conjuntos idénticos. Todas las 393 filas de origen tienen destino registrado en cambios.json. La huella SHA-256 del CSV recibido sigue siendo `1bda8598cec21b916e2aed42466589dd9c93a49b066792afc8d0f9b8a0208a00`.
+
+Se verificaron el comando `--reconcile-export`, el inventario del portal y las nuevas acciones. Esta validación no hizo consultas externas nuevas. El archivo es una propuesta completa con filas aún no investigadas, no un archivo final de variantes aprobadas. La separación real de un parent, la revisión de Slugs provisionales, la repetición explícita de casos en revisión y la muestra fija del piloto siguen pendientes.
+
+## Portal de terminal 0.2.4 · 15 de diciembre de 2026
+
+`npm test` pasó las 72 pruebas locales (61 del motor y 11 del portal). Las nuevas pruebas cubren inventario de XLSX/CSV, familias con evidencia guardada, incompatibilidades de estructura, archivos dañados, lectura de SQLite sin cambios, perfil fijo del piloto, rechazo de acciones ajenas al esquema, argumentos sin shell, bloqueo de consultas externas en modo local, persistencia del contexto, exclusión de claves API y bloqueo de dos portales simultáneos. Las pruebas automáticas no consultan la IA real.
+
+Se verificaron `npm run variants-research -- --status` y el menú con `--offline`. El panel reconoció los dos archivos de `files/`, vinculó las dos referencias de Lewmar con el informe confirmado e indicó el ajuste estructural pendiente para exportarlo. Reconoció también que Vimar ya contiene opciones y no es elegible para el lector de un single. Los SQLite antiguos sin tabla de validación de marca se muestran con sus contadores y sin afirmar una aprobación inexistente.
+
+Por separado, se comprobó `login status` con la sesión ChatGPT local y se realizó una única consulta ficticia del nuevo intérprete, sin datos reales: «Quiero ver los pendientes del roadmap». Codex respondió con `action_id=roadmap` y un mensaje en español conforme al esquema. Esta comprobación consumió una consulta de la sesión. No se ejecutaron investigaciones reales nuevas ni importaciones al PIM. La aceptación conversacional con archivos reales y la preparación del piloto siguen pendientes.
+
 ## Validación del 15 de diciembre de 2026
 
 La suite local pasó 61 pruebas con `python -m unittest discover -s tests`. Cubre la pausa persistente por servidor, los destinos permitidos, la correspondencia entre opciones y referencias, la conversión de single a parent, la conservación de identificadores y la repetición de una exportación sin duplicados.

@@ -1,10 +1,156 @@
 # Variantes de Apollo
 
+## Portal de terminal
+
+Desde la raíz del proyecto:
+
+```powershell
+npm run variants-research
+```
+
+El lanzador usa automáticamente el Python de `.venv`. No necesita `npm install` ni dependencias Node adicionales. Se requiere Node 18 o posterior y el entorno Python descrito en Instalación. También admite `npm run portal` o `python portal.py` con el entorno activado.
+
+El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marcas, los informes vinculados y los lotes guardados. Después puedes escribir, por ejemplo:
+
+- «¿Qué podemos hacer con el primer archivo?»
+- «Continuemos con los productos faltantes del primer archivo».
+- «Muéstrame el resultado del primer archivo».
+- «Comprueba la marca Lewmar».
+- «Ejecuta la demostración».
+- «¿Qué falta en el roadmap?»
+
+La guía interpreta la petición con Codex y el contexto local. Si falta información, pregunta en el siguiente turno. Si existe una acción compatible, ejecuta el motor y muestra el resultado y las rutas generadas. No pide confirmar de nuevo cada operación. Ofrece ensayo individual XLSX, inspección y reconstrucción de exports mixtos, investigación del siguiente producto/familia del export, piloto CSV configurado, comprobación de marca, demostración y consultas de estado. Si un ensayo individual ya está confirmado, ofrece su resultado y la reconstrucción local; la revalidación de páginas es una acción explícita del menú.
+
+Los CSV/XLSX con las columnas completas del sample usan el flujo de export mixto descrito más abajo. El portal distingue singles y parents, vincula evidencia y ofrece investigar un producto por paso o preparar una muestra técnica fija de 10–20 productos. Los demás XLSX conservan el lector de un single y sus comprobaciones. El piloto CSV anterior conserva su perfil `local/profile.json`; la muestra mixta usa un manifiesto local. El lote completo sigue pendiente del roadmap.
+
+Comandos dentro del portal:
+
+| Comando | Función |
+| --- | --- |
+| `menú` | Elegir una acción disponible por número sin consultar la IA |
+| `estado` | Actualizar archivos, informes y contadores de lotes |
+| `resultados` | Consultar informes locales, incluso de entradas que ya no están en `files/` |
+| `roadmap` | Leer los pendientes reales de `ROADMAP.md` |
+| `sesión` | Volver a comprobar la conexión con ChatGPT |
+| `ayuda` | Consultar capacidades y límites |
+| `salir` | Cerrar el portal |
+
+La navegación local no consume cuota. Cada instrucción libre se interpreta con la sesión de Codex/ChatGPT y la investigación también consume su uso disponible. El portal envía nombres de archivos, marcas, recuentos, estado resumido, la petición y hasta ocho mensajes recientes; no envía filas ni SKU internos para decidir qué acción ejecutar. La investigación conserva el tratamiento de datos documentado para el motor. El historial breve del portal queda en `runs/portal/session.json`, excluido de Git. No hereda esta conversación de ChatGPT: reconstruye el contexto con archivos, resultados y su propio historial.
+
+**Conexión de la suscripción.** Se reutiliza la autenticación guardada de Codex CLI con ChatGPT. Se comprueba `login status`, se rechaza el acceso por clave API y se excluyen del proceso las variables de claves API y tokens de acceso. La interfaz no copia credenciales. La [autenticación oficial de Codex](https://developers.openai.com/codex/auth) admite acceso por suscripción y [`codex exec`](https://developers.openai.com/codex/noninteractive) permite respuestas con esquema JSON para scripts.
+
+Si no hay sesión, ejecuta `codex login` con la misma cuenta y vuelve al portal con `sesión`. En Windows se busca también el ejecutable instalado por la app de Codex y el binario nativo del paquete npm. Si necesitas indicar otro ejecutable, usa una ruta nativa, sin argumentos:
+
+```powershell
+$env:VARIANTS_CODEX_BIN = 'C:\ruta\a\codex.exe'
+npm run variants-research
+```
+
+Si `codex` no está en PATH, también puedes iniciar la sesión con `& $env:VARIANTS_CODEX_BIN login`. `VARIANTS_PYTHON` permite elegir otro ejecutable de Python. No se realiza ninguna consulta al modelo solo por abrir el portal.
+
+Para revisar el inventario o explorar el menú sin consultas externas:
+
+```powershell
+npm run variants-research -- --status
+npm run variants-research -- --offline
+```
+
+`Ctrl+C` cierra el portal e interrumpe el motor activo. El piloto recupera los productos persistidos al repetir la misma operación y el mismo alcance, incluidos los que quedaron en revisión: no los vuelve a investigar automáticamente. El ensayo individual reutiliza páginas y decisiones vigentes y puede repetir consultas al caducar la caché. Los bloqueos del sitio mantienen sus pausas. Solo puede abrirse un portal por proyecto a la vez; no ejecutes en paralelo `main.py` sobre la misma corrida.
+
+La IA devuelve un identificador de acción; Python valida el esquema y construye los argumentos a partir del registro local. La guía no recibe herramientas de shell ni genera comandos ejecutables. Todas las salidas siguen siendo archivos de prueba, sin importación al PIM.
+
 El programa investiga referencias en sitios oficiales y prepara familias de Apollo en un CSV de prueba. El ensayo individual confirmó dos variantes en una ficha Magento. El piloto de 10 a 20 productos y la validación del CSV con el PIM siguen pendientes. [Estado del proyecto](ROADMAP.md)
+
+## Export mixto: singles, parents y reorganización sin pérdida
+
+La regla permanente está en `reglas/variantes.json`, versión 1.6. Todo export recibido se considera sin optimizar ni investigar. No se exige una etiqueta de optimización ni se toma un Status o Action del archivo como prueba de validación. Un export puede mezclar singles y parents con hijas. Su pertenencia por Slug se contrasta con evidencia oficial. El contrato de `Action` se valida en Python.
+
+- El propio single que se convierte en parent conserva su fila, Slug, Title, Brands y campos de parent con `Re-Create`. Se vacían sus identificadores, retail y opciones y se trasladan exactamente a una primera hija `New Product` inmediatamente debajo; las demás hijas nuevas van después. No queda una fila `Delete` del single convertido ni se crea otro parent debajo.
+- Un parent compatible conserva las hijas que no cambian con `No Change` y recibe las referencias nuevas con `New Product`. Una corrección de opciones conserva la fila anterior con `Delete` y crea una fila distinta para el reemplazo.
+- Un parent mal agrupado puede separarse con evidencia oficial suficiente. Las variantes trasladadas mantienen la fila original `Delete` y otra fila `New Product` en el grupo correcto. El parent donante lleva `Re-Create` si conserva hijas o recibe reemplazos, o `Delete` si queda vacío. No se separa por parecido del título ni por diferencias de opciones sin evidencia.
+- Si la misma familia oficial ya está representada por varios singles, solo el single elegido como parent se convierte con `Re-Create`. Los otros singles absorbidos permanecen intactos con `Delete` y tienen filas nuevas de variante en el destino, manteniendo SKU, códigos de barras y retail. Los títulos nuevos de variantes se forman con los valores de opción. Los campos de parent incompatibles quedan para revisión.
+- Un grupo sin evidencia completa, con referencias contradictorias, huérfanos o duplicados conserva todas sus filas intactas. Las columnas adicionales se conservan y requieren un mapa `--fields` antes de reorganizarlas.
+
+Toda salida tiene una columna `Action`, creada si falta y conservada en su posición si ya existe. Solo admite `New Product`, `Delete`, `No Change` y `Re-Create`; el vacío identifica investigación pendiente. Nunca se usa `No Change` para afirmar que un producto no investigado fue validado. Las referencias/SKU pueden aparecer en una fila `Delete` y otra `New Product`: solo puede haber una instancia activa de cada referencia de una marca y de cada SKU creado. Estas acciones son un plan local y no se ejecutan sobre el PIM.
+
+En el portal puedes escribir «Analiza el primer producto del primer archivo», «Revalida en la web el primer producto», «Reintenta la revisión del primer producto» o «Continúa con el siguiente producto pendiente». Primer producto y siguiente pendiente son acciones diferentes. También están disponibles en `menú`. `resultados` muestra el plan, el Excel, el CSV y la trazabilidad. La inspección y reconstrucción desde el menú no llaman a la IA; las instrucciones libres sí usan una consulta de interpretación.
+
+Equivalentes directos, usando la ruta de tu archivo:
+
+```powershell
+python main.py --input "files/export.csv" --inspect-export
+python main.py --input "files/export.csv" --reconcile-export
+python main.py --input "files/export.csv" --investigate-export --slug "slug-exacto"
+python main.py --input "files/export.xlsx" --investigate-export --product-number 1
+python main.py --input "files/export.xlsx" --investigate-export --product-number 1 --refresh
+python main.py --input "files/export.xlsx" --investigate-export --product-number 1 --retry-review
+```
+
+La investigación trata un solo producto/familia, hasta 20 referencias existentes. Busca por referencia pública usando el motor actual, comparte páginas dentro del alcance y reutiliza informes confirmados. El SKU interno no se usa como búsqueda. Los resultados se guardan tras cada referencia. `--retry-review` permite repetir de forma explícita un intento en revisión o interrumpido; `--refresh` revalida incluso si hay evidencia confirmada. Se mantienen las pausas y bloqueos del servidor. El estado del producto solicitado se informa separado del número de pendientes del catálogo; un producto completado devuelve código 0 aunque otros sigan pendientes. La cobertura web mantiene los límites del lector; no convierte una ficha sin variantes visibles en configuración única demostrada.
+
+Cada alcance se guarda en `runs/export-<huella>/` con estos archivos:
+
+| Archivo | Contenido |
+| --- | --- |
+| `original.csv` / `original.xlsx` | Copia exacta del archivo recibido |
+| `fuente.json` | Todas las columnas y filas originales como texto |
+| `inventario.json` | Huella, fechas, conteos, agrupaciones, excepciones y copia de las reglas |
+| `catalogo_propuesto.csv` / `catalogo_propuesto.xlsx` | Plan completo con Action, filas originales intactas y altas separadas; ambos formatos se vuelven a leer para verificar valores |
+| `plan.json` | Operaciones propuestas, motivos de revisión, informes usados y huella del CSV |
+| `cambios.json` | Fila de origen, valores anteriores, fila de destino y valores propuestos |
+| `status.json` | Única autoridad del avance: Status de cada producto del programa, ligado a la fuente y propuesta |
+| `cases.json` / `reviews.json` | Casos relacionados, evidencia y decisiones con responsable, fecha y huella |
+| `progreso.json` | Referencias intentadas y estado; se crea al investigar |
+| `evidence/` | Informes y caché local del nuevo ensayo |
+
+El original de `files/` no se sobrescribe. Cada fila original conserva su correspondencia y datos; las columnas reservadas Action y Status pertenecen al programa. La excepción de negocio es el single convertido en parent: se exige evidencia, se valida el vaciado de sus datos core y se comprueba que la primera hija conserve exactamente sus identificadores y retail. La auditoría guarda el antes completo. No se permite un Delete nuevo de una referencia sin su alta de destino ni un Re-Create en un single que no se esté convirtiendo correctamente en parent. Los Slugs nuevos son provisionales (`--vr-...`); no se inventan SKU ni códigos de barras. La copia Excel conserva valores como texto y estilos básicos. El archivo incluye datos aún sin investigar y **no está listo para importar**. Cambiar archivo, reglas, mapa o código relevante crea otro alcance; cambiar la propuesta o evidencia invalida la revisión anterior.
+
+En Lewmar hay 393 filas: 276 singles y 24 parents con 93 hijas, para 300 productos por Slug. Conforme a la directriz del responsable, todos entran sin optimizar ni investigar. El avance posterior se determina exclusivamente por el Status propio del programa. La auditoría del piloto y el contrato PIM siguen pendientes.
+
+## Status, revisión guiada y mediciones
+
+La columna `Status` del Excel/CSV refleja `status.json`; un Status recibido en el export se ignora como acreditación de avance. Los estados son:
+
+| Status | Significado |
+| --- | --- |
+| `pending` | Sin investigación suficiente ni intento pendiente de resolver |
+| `researching` | Investigación en curso |
+| `researched` | Evidencia procesada y propuesta técnica; falta revisión explícita |
+| `needs_review` | Conflicto, estructura ambigua o intento incompleto/interrumpido |
+| `validated` | Propuesta actual validada explícitamente y registrada |
+| `rejected` | Propuesta rechazada con motivo; sus cambios se retiran de la copia |
+
+Una respuesta confirmed de Codex no produce validated. Reabrir una revisión quita la validación, pero conserva la evidencia para revisar de nuevo. La ejecución de una corrida puede terminar correctamente mientras los productos siguen researched; terminar no significa validar. Action describe operaciones propuestas al PIM y no certifica el estado de investigación.
+
+En el portal pide «Revisar los resultados del primer archivo» o elige la revisión en menú. Se muestran datos de origen, propuesta, opciones verificadas, enlaces, informes y productos relacionados. Puedes validar, rechazar con motivo, dejar pendiente o revalidar en la web. La consulta y las decisiones son locales; la revalidación usa cuota. Una validación exige evidencia completa. Un traslado se revisa como una unidad indivisible: rechazar restaura todos sus productos y elimina las filas nuevas, evitando dejar un Delete sin destino. Las decisiones guardan responsable local, fecha y huella exacta. No se escriben datos en el PIM.
+
+```powershell
+python main.py --input "files/export.xlsx" --review-export
+python main.py --input "files/export.xlsx" --review-export --product-number 1
+python main.py --input "files/export.xlsx" --review-export --product-number 1 --decision validate --fingerprint "huella-leida"
+python main.py --input "files/export.xlsx" --metrics
+```
+
+Para rechazar usa `--decision reject --note "motivo"`; `--decision pending` reabre el caso. No se puede validar una huella distinta de la que se acaba de revisar. Si el caso afecta a otros productos, la decisión alcanza al componente completo. Los casos con evidencia incompleta deben investigarse antes de validarse.
+
+Las corridas mixtas, el piloto, los ensayos por referencia y las interpretaciones del portal guardan mediciones en carpetas `telemetry/`: duración, solicitudes CLI de IA iniciadas/completadas/fallidas, búsquedas web solicitadas, visitas, caché de páginas/decisiones/descubrimiento/índice, bloqueos, pausas por bloqueo, referencias reutilizadas y productos recuperados. El piloto acumula los contadores de sus operaciones hijas una sola vez; no deben sumarse de nuevo los registros hijos. Los errores e interrupciones también quedan registrados. No se guardan prompts ni credenciales en estas mediciones. Son contadores observados: no estiman tokens, saldo de la suscripción ni reintentos internos de Codex.
+
+## Muestra técnica fija del export mixto
+
+El portal ofrece preparar una muestra técnica de hasta 12 productos (mínimo 10) y después ejecutarla o reanudarla. Preparar solo guarda la selección, no investiga. Incluye singles y parents si están disponibles. La selección es reproducible, pertenece a una marca y queda vinculada a fuente, código y reglas. Todos los productos de entrada se declaran sin optimizar. La preparación no reemplaza su investigación, revisión ni el contrato del PIM.
+
+```powershell
+python main.py --input "files/export.xlsx" --prepare-mixed-pilot --pilot-size 12
+python main.py --input "files/export.xlsx" --run-mixed-pilot --pilot-manifest "runs/export-<huella>/piloto-<seleccion>.json"
+```
+
+El primer comando imprime la ruta exacta del manifiesto para el segundo. La cantidad admite 10–20 productos; una familia puede tener varias referencias existentes y ese total se informa por separado. Las filas con acciones pendientes y los grupos con más de 20 referencias existentes quedan fuera de la selección automática. Para una selección manual, `mixed_pilot.prepare_pilot(..., size=12, slugs=[...])` valida la lista exacta.
+
+Ejecutar consume cuota de Codex/ChatGPT y consulta sitios externos. Se investiga solo la selección; las filas donantes relacionadas pueden recibir acciones con evidencia ya acreditada, sin ampliar las consultas al resto de la marca. Los informes se guardan por referencia y el manifiesto tiene su propio archivo `.progress.json`. Al reanudar se omiten los productos ya terminados o en revisión; los intentos inciertos se conservan para repetición explícita. La reconstrucción acumulada mantiene las propuestas de toda la muestra, incluso tras una interrupción. Modificar el archivo o la selección invalida su alcance y exige preparar la muestra de nuevo. La ejecución no hace importaciones ni declara aprobada la auditoría manual.
 
 ## Familias en el CSV de prueba
 
-El ensayo XLSX genera un CSV de prueba por familia confirmada con los encabezados y el orden del export. Cada fila lleva el mismo Slug. El parent conserva Title y Brands. Las opciones y los identificadores quedan vacíos en el parent. La primera hija recibe los identificadores y datos de retail del single. Cada hija nueva lleva su referencia y opciones verificadas. Los SKU y códigos de barras desconocidos siguen vacíos. El título de una hija nueva usa los valores de opción, unidos provisionalmente con ` / ` si hay dos o tres.
+El ensayo XLSX genera un CSV de prueba con `Action`. Las filas originales conservan su Slug y todos sus datos, marcadas para borrar, recrear o conservar según la evidencia. Las nuevas hijas comparten Slug con su parent de destino. El parent nuevo no lleva opciones ni identificadores. Las hijas nuevas conservan identificadores conocidos y dejan vacíos los desconocidos. El título de una hija nueva usa los valores de opción, unidos con ` / ` si hay dos o tres.
 
 Para aplicar un informe confirmado a un single o a una familia existente sin navegar de nuevo, use las rutas de sus archivos locales.
 
@@ -12,7 +158,7 @@ Para aplicar un informe confirmado a un single o a una familia existente sin nav
 python main.py --input files/export.xlsx --report runs/ensayo/informe.json
 ```
 
-El programa selecciona la familia por marca y referencia de origen, conserva sus filas y agrega las combinaciones nuevas al final. Solo incluye la familia investigada en el CSV. Los conflictos entre referencias, nombres de opciones o combinaciones detienen la salida. El informe debe proceder de una investigación local de confianza.
+El programa selecciona por marca y referencia, conserva las filas originales del archivo y genera operaciones nuevas solo con evidencia validada. Los conflictos impiden reorganizar el grupo afectado. El informe debe proceder de una investigación local de confianza.
 
 Si hay columnas adicionales, indique `--fields local/fields.json` con un objeto como `{"Description":"parent","Price":"retail"}`. Use los encabezados exactos del archivo. Los datos de retail se trasladan solo al hijo original. El ejemplo del PIM no incluye precios. Aún falta acordar la asignación de nuevos SKU y el contrato de importación.
 
@@ -117,7 +263,7 @@ Las pruebas no invocan Codex. Para validar el adaptador de consola de forma inde
 
 El [ejemplo de perfil](demo/profile.example.json) está desactivado y no requiere dominios. Para el piloto con archivo se usa `local/profile.json`, excluido de Git.
 
-1. Comprobar primero el estado de optimización, la unidad de conteo y la estructura familiar. El lector actual acepta CSV UTF-8 con delimitador configurable y una fila por SKU seleccionado. El mapa `columns` requiere `sku`, `brand` y `model`. Admite `part` y `alternate` opcionales. Solo se envían a Codex la marca, el modelo, el número de parte si existe y la evidencia resumida. El SKU interno y el alterno se conservan localmente.
+1. Todos los exports entran sin optimizar ni investigar; el seguimiento pertenece al Status del programa. Comprobar unidad de conteo y estructura familiar. Este lector anterior acepta CSV UTF-8 con delimitador configurable y una fila por SKU seleccionado. El mapa `columns` requiere `sku`, `brand` y `model`, con `part` y `alternate` opcionales. Solo se envían a Codex marca, modelo, referencia pública y evidencia resumida. SKU interno y alterno permanecen locales.
 2. Fijar una sola vez la lista de 10 a 20 SKU del piloto en `pilot_skus`. La selección es estable y respeta el orden del perfil. Los SKU repetidos o ausentes detienen el proceso. El lote completo permanece deshabilitado.
 3. Dejar sin definir `official_site` y `sources` para el descubrimiento automático. El índice cubre hasta 500 enlaces del catálogo visible y admite hasta seis candidatos por producto. No cubre automáticamente todas las categorías del fabricante.
 4. Ajustar `table` y `table_keys` para una tabla en la que las dos primeras columnas sean modelo y referencia y las demás sean atributos. En JSON-LD se leen `ProductGroup.hasVariant` y `Product`. Se usa `variesBy` cuando existe o `attributes` para identificar campos en la ficha y en `additionalProperty`. En su ausencia se examinan color, talla, material y patrón si están explícitos. Probar la estructura del sitio antes de habilitarlo.

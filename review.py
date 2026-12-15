@@ -123,16 +123,34 @@ def validate(context, reply):
     return reject(problem) if problem else (action, reason, rows)
 
 
+def codex_binary():
+    """Resuelve el binario nativo, también cuando la app no modifica PATH."""
+    explicit = os.environ.get("VARIANTS_CODEX_BIN")
+    candidates = [explicit] if explicit else [shutil.which("codex")]
+    if not explicit and os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA", ""))
+        candidates.append(str(base / "Programs" / "OpenAI" / "Codex" / "bin" / "codex.exe"))
+        # Instalación npm: ejecutar el binario nativo, nunca un .cmd mediante shell.
+        npm = Path(os.environ.get("APPDATA", "")) / "npm/node_modules/@openai"
+        for pattern in ("codex/vendor/*/codex/codex.exe",
+                        "codex/node_modules/@openai/codex-*/vendor/*/codex/codex.exe",
+                        "codex-*/vendor/*/codex/codex.exe"):
+            candidates.extend(str(p) for p in sorted(npm.glob(pattern)))
+    for candidate in candidates:
+        if candidate and Path(candidate).suffix.lower() not in (".cmd", ".bat", ".ps1"):
+            if Path(candidate).is_file():
+                return str(Path(candidate).resolve())
+    raise RuntimeError("No se encontró Codex CLI nativo. Instale Codex o defina VARIANTS_CODEX_BIN.")
+
+
 class Codex:
     """Solo admite la sesión local de ChatGPT. La demo predeterminada es independiente."""
     def __init__(self):
-        binary = shutil.which("codex")
-        if not binary or Path(binary).suffix.lower() in (".cmd", ".bat"):
-            raise RuntimeError("No hay ejecutable nativo de Codex CLI.")
-        self.binary = binary
+        self.binary = codex_binary()
         self.env = {k: v for k, v in os.environ.items()
                     if k.upper() not in {"OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL",
-                                         "CODEX_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"}}
+                                         "CODEX_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID",
+                                         "CODEX_ACCESS_TOKEN"}}
         auth = self.run(["login", "status"], timeout=20)
         if "logged in using chatgpt" not in (auth.stdout + auth.stderr).lower():
             raise RuntimeError("Se necesita la sesión de ChatGPT. No se activará otra vía.")
@@ -150,6 +168,11 @@ class Codex:
         return result
 
     def request(self, prompt, schema_def, *, search=False):
+        from telemetry import event
+        with event("ai_request", search=search):
+            return self._request(prompt, schema_def, search=search)
+
+    def _request(self, prompt, schema_def, *, search=False):
         # El contenido de la página va por stdin. Ninguna cadena del modelo es un argumento.
         with tempfile.TemporaryDirectory() as folder:
             schema = Path(folder) / "schema.json"

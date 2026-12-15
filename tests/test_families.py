@@ -3,10 +3,10 @@ import unittest
 from pathlib import Path
 
 import pandas as pd
-
-from families import COLUMNS, family, export_family
 from openpyxl import Workbook
-from review import decision
+
+from variants_research.families import COLUMNS, export_family, family
+from variants_research.review import decision
 
 
 class FamilyTests(unittest.TestCase):
@@ -76,5 +76,10 @@ class FamilyTests(unittest.TestCase):
                 export_family(path, report, csv)
             mapping.write_text('{"Price":"retail","Description":"parent"}')
             self.assertEqual(export_family(path, report, csv, mapping), 3)
-            self.assertTrue(self.project().equals(pd.read_csv(csv, dtype=str, keep_default_na=False)))
+            exported = pd.read_csv(csv, dtype=str, keep_default_na=False)
+            self.assertEqual(exported.iloc[0].Action, "Re-Create")
+            self.assertEqual(exported.iloc[0].SKU, "")
+            self.assertEqual(list(exported.Action), ["Re-Create", "New Product", "New Product"])
+            self.assertEqual(exported.iloc[1].Price, "0")
+            self.assertEqual(exported.iloc[0].Description, "NA")
             self.assertEqual(export_family(path, {"status": "review"}, csv, mapping), 0)

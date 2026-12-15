@@ -132,9 +132,16 @@ class Browser:
             context.close()
 
     def _attempt(self, url):
+        from telemetry import event, count
         self.calls += 1
         try:
-            return self._visit(url)
+            with event("page_visit"):
+                result = self._visit(url)
+            if result["status"] in {"blocked", "challenge"}:
+                count("blocks")
+            if result.get("http") == 429:
+                count("rate_limits")
+            return result
         except Error:
             return {"status": "temporary"}
 
@@ -148,4 +155,7 @@ class Browser:
                 result = self._attempt(url)
             if result["status"] != "temporary":
                 break
+        if result["status"] == "cooldown":
+            from telemetry import count
+            count("cooldowns")
         return {**result, "attempts": attempt + 1}

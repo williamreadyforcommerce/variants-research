@@ -1,0 +1,12 @@
+{
+  "name": "variants-research",
+  "version": "0.2.8",
+  "private": true,
+  "description": "Portal de investigación de variantes con Codex y ChatGPT",
+  "scripts": {
+    "variants-research": "node scripts/portal.cjs",
+    "portal": "node scripts/portal.cjs",
+    "test": "node scripts/portal.cjs --test"
+  },
+  "engines": { "node": ">=18" }
+}

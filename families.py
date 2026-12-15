@@ -9,16 +9,37 @@ from openpyxl import load_workbook
 from catalog import MAX_OPTIONS
 from policy import atomic, literal, normalize
 from review import validate
+from actions import with_action
 
 OPTIONS = [f"Option {i} {kind}" for i in range(1, MAX_OPTIONS + 1) for kind in ("Name", "Value")]
 IDS = ["SKU", "Part Numbers", "Barcodes"]
-COLUMNS = ["Slug", "Title", *OPTIONS, "Brands", *IDS]
+BASE_COLUMNS = ["Slug", "Title", *OPTIONS, "Brands", *IDS]
+COLUMNS = [*BASE_COLUMNS, "Action"]
 
 
-def read_export(path, mapping=None):
-    roles = json.loads(Path(mapping).read_text(encoding="utf-8")) if mapping else {}
-    if not isinstance(roles, dict) or any(v not in ("parent", "retail") for v in roles.values()):
-        raise ValueError("Cada columna adicional requiere el rol parent o retail.")
+def read_table(path, *, numeric=()):
+    """Lee todas las columnas sin inferir tipos ni descartar filas del export."""
+    path = Path(path)
+    if path.suffix.lower() == ".csv":
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            sample = stream.read(8192)
+            stream.seek(0)
+            candidates = [delimiter for delimiter in (",", ";", "\t")
+                          if set(BASE_COLUMNS) <= set(next(csv.reader([sample.splitlines()[0]], delimiter=delimiter), []))] if sample else []
+            if len(candidates) != 1:
+                raise ValueError("No se reconocen los encabezados y separador del export.")
+            reader = csv.reader(stream, delimiter=candidates[0], strict=True)
+            keys = next(reader, [])
+            if len(set(keys)) != len(keys) or not all(literal(k) for k in keys):
+                raise ValueError("Encabezados duplicados o inválidos.")
+            records = []
+            for row in reader:
+                if len(row) != len(keys):
+                    raise ValueError(f"Fila CSV {reader.line_num} con cantidad de columnas incompatible.")
+                records.append(row)
+        return with_action(pd.DataFrame(records, columns=keys, dtype=str))
+    if path.suffix.lower() != ".xlsx":
+        raise ValueError("Use un export CSV UTF-8 o XLSX.")
     book = load_workbook(path, read_only=True)
     try:
         if len(book.worksheets) != 1:
@@ -28,10 +49,8 @@ def read_export(path, mapping=None):
         rows = sheet.iter_rows()
         keys = [c.value for c in next(rows, ())]
         if (len(keys) != len(set(keys)) or not all(literal(k) for k in keys)
-                or not set(COLUMNS) <= set(keys)):
+                or not set(BASE_COLUMNS) <= set(keys)):
             raise ValueError("Faltan columnas del export o hay encabezados duplicados.")
-        if set(keys) - set(COLUMNS) != set(roles):
-            raise ValueError("Clasifique las columnas adicionales con --fields antes de convertir.")
         records = []
         for row in rows:
             if not any(c.value is not None for c in row):
@@ -42,13 +61,28 @@ def read_export(path, mapping=None):
             for key, cell in zip(keys, row):
                 if cell.value is None:
                     continue
-                if cell.data_type != "s" and not (key in roles and cell.data_type == "n"):
+                if cell.data_type != "s" and not (key in numeric and cell.data_type == "n"):
                     raise ValueError(f"Tipo no permitido en {cell.coordinate}. Conserve identificadores como texto.")
                 record[key] = str(cell.value)
             records.append(record)
     finally:
         book.close()
-    return pd.DataFrame(records, columns=keys, dtype=str), [k for k in roles if roles[k] == "retail"]
+    return with_action(pd.DataFrame(records, columns=keys, dtype=str))
+
+
+def field_roles(mapping=None):
+    roles = json.loads(Path(mapping).read_text(encoding="utf-8")) if mapping else {}
+    if not isinstance(roles, dict) or any(v not in ("parent", "retail") for v in roles.values()):
+        raise ValueError("Cada columna adicional requiere el rol parent o retail.")
+    return roles
+
+
+def read_export(path, mapping=None):
+    roles = field_roles(mapping)
+    frame = read_table(path, numeric=roles)
+    if set(frame.columns) - set(COLUMNS) - {"Status"} != set(roles):
+        raise ValueError("Clasifique las columnas adicionales con --fields antes de convertir.")
+    return frame, [k for k in roles if roles[k] == "retail"]
 
 
 def pairs(row):
@@ -140,11 +174,33 @@ def export_family(path, report, target, mapping=None):
         status, reason, variants = validate(evidence, report["decision"])
         if status != "confirmed":
             raise ValueError(reason)
-        out = family(frame, evidence["brand"], evidence["part"], variants, retail)
+        # La salida pública usa el mismo contrato Action que el export mixto.
+        from export_workflow import inventory
+        from actions import plan_actions
+        from catalog import digest
+        groups = inventory(frame)
+        groups["field_roles"] = field_roles(mapping)
+        from audit import save
+        proof_path = target.with_suffix(".evidence.json")
+        save(proof_path, report)
+        claims = [{"brand": evidence["brand"],
+            "key": digest([evidence["brand"], evidence["model"]]), "model": evidence["model"],
+            "variants": dict(variants), "report": str(proof_path.resolve())}]
+        rows, lineage, operations = plan_actions(frame, groups, claims)
+        if not any(op["status"] == "proposed" for op in operations):
+            raise ValueError("No se pudo preparar una familia con evidencia completa")
+        import hashlib
+        from audit import apply_review, save
+        groups["sha256"] = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        rows, lineage, operations, ledger, cases = apply_review(frame, groups, rows, lineage, operations, claims, target.parent)
+        out = pd.DataFrame(rows, columns=[*frame.columns, *([] if "Status" in frame.columns else ["Status"])], dtype=str)
     tmp = target.with_suffix(".csv.tmp")
     out.to_csv(tmp, index=False, encoding="utf-8-sig", quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     restored = pd.read_csv(tmp, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if not restored.equals(out.reset_index(drop=True)):
         raise ValueError("La verificación del CSV falló.")
     tmp.replace(target)
+    if report.get("status") == "confirmed":
+        save(target.parent / "status.json", ledger)
+        save(target.parent / "cases.json", cases)
     return len(out)

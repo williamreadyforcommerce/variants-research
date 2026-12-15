@@ -13,6 +13,7 @@ MAX_OPTIONS = 3
 OUT = ["sku_origen_prueba", "modelo_prueba", "referencia_prueba"]
 for slot in range(1, MAX_OPTIONS + 1):
     OUT.extend([f"Variant Option {slot}", f"Variant Value {slot}"])
+OUT.append("Action")
 
 
 def digest(value):
@@ -104,7 +105,7 @@ def output_row(sku, model, ref, options):
     if not 1 <= len(options) <= MAX_OPTIONS:
         raise ValueError("Cantidad de opciones inválida. No se truncará el grupo.")
     values = [value for pair in options for value in pair]
-    return [sku, model, ref, *values, *([""] * (2 * MAX_OPTIONS - len(values)))]
+    return [sku, model, ref, *values, *([""] * (2 * MAX_OPTIONS - len(values))), "New Product"]
 
 
 def write_csv(target, records):

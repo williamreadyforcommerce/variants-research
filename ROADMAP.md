@@ -6,9 +6,61 @@
 
 ## Estado al 15 de diciembre de 2026
 
-Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. En la fase 5 se verificaron un single y una familia existente en XLSX. En la fase 6 se comprobó la navegación para una referencia real. En la fase 7 ya se genera el CSV de familias con pandas. Para ejecutar la fase 8 faltan la selección de una muestra elegible del export local, la regla de SKU nuevos y la validación del formato de importación.
+Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. La fase 5 cuenta con lector mixto y reconstrucción trazable. Lewmar contiene 393 filas: 276 singles, 24 parents y 93 hijas (300 productos de origen). La directriz vigente declara todos los exports sin optimizar ni investigar; no se requiere una etiqueta del PIM. Solo el Status persistido por el programa acredita avance. La versión 0.2.8 incorpora medición de corridas y revisión guiada, con validación/rechazo por propuesta exacta. La muestra fija de 12 productos está preparada; falta ejecutar y auditar su investigación real. La regla de SKU nuevos y la aceptación del contrato PIM siguen pendientes. Separaciones y traslados entre parents tienen pruebas sintéticas, pendientes de auditoría real.
 
 ## Secuencia y responsables
+
+### Portal de consola (0.2.4)
+
+- [x] Arranque con `npm run variants-research`, usando el entorno Python existente y sin dependencias Node adicionales.
+- [x] Panel con inventario de `files/`, informes vinculados, historial de marcas y estado local de los lotes.
+- [x] Guía por intención en español con la sesión ChatGPT de Codex CLI y respuesta JSON validada; ejecución por acciones del motor.
+- [x] Menú sin IA, consulta de resultados, lectura del roadmap y contexto breve persistente en `runs/portal/`.
+- [x] Distinguir singles elegibles, familias existentes y pilotos CSV configurados; reutilizar evidencia compatible sin ampliar el lote autorizado.
+- [ ] Aceptar el flujo conversacional con los archivos reales y completar la preparación del piloto. El portal no cambia los requisitos de las fases 5–8.
+
+### Export mixto y conservación (0.2.5)
+
+- [x] Guardar en reglas/variantes.json v1.3 la instrucción de tratar singles, ampliar parents y separar agrupaciones incorrectas sin perder datos existentes.
+- [x] Inspeccionar el CSV completo de Lewmar, agrupar por Slug y conciliar singles, parents, hijas y excepciones conservando todos los campos como texto.
+- [x] Reconstruir una propuesta completa con copia del original, datos de origen, evidencia, valores anteriores y correspondencia de destino. Los grupos sin evidencia suficiente permanecen intactos.
+- [x] Convertir singles, reunir singles de la misma familia con campos de parent compatibles, ampliar parents y separar familias mediante evidencia validada para todas las referencias de origen.
+- [x] Integrar en el portal inspección, propuesta local e investigación del siguiente producto/familia con persistencia por referencia. Mantener el ensayo acotado a un producto y hasta 20 referencias existentes.
+- [ ] Validar con casos reales la separación de un parent incorrecto y revisar sus Slugs provisionales y datos heredados.
+- [x] Permitir repetición explícita de casos en revisión/interrumpidos con `--retry-review` y revalidación con `--refresh`, manteniendo pausas del servidor.
+- [x] Implementar revisión guiada con evidencia, validación, rechazo, reapertura y revalidación; registrar actor, fecha y huella y tratar traslados como operaciones indivisibles.
+- [x] Implementar preparación y ejecución/reanudación de una muestra técnica fija de 10–20 productos del flujo mixto, con manifiesto y propuesta acumulada.
+- [x] Fijar la elegibilidad de entrada por directriz del responsable: todos los exports están sin optimizar ni investigar. Ninguna etiqueta recibida acredita validación.
+- [ ] Auditar la ejecución real de la muestra antes de aceptar el piloto formal.
+
+### Contrato Action y selección exacta (0.2.6)
+
+- [x] Guardar la directriz en reglas v1.4 y validarla en Python: columna Action obligatoria, cuatro valores permitidos y vacío para investigación pendiente.
+- [x] Conservar cada fila original exactamente una vez; solo modificar Action. Crear las filas de destino como New Product, manteniendo las originales con Delete.
+- [x] Trasladar variantes entre parents con evidencia validada; marcar el donante Re-Create o Delete si queda vacío. Conservar las hijas restantes.
+- [x] Marcar No Change solo en filas investigadas que permanecen iguales. Impedir altas duplicadas, borrados sin destino y Re-Create en un single.
+- [x] Seleccionar el primer producto por separado del siguiente pendiente; permitir selección exacta por número o Slug en CLI. Separar el resultado solicitado de los pendientes globales.
+- [x] Guardar copia Excel y CSV con Action y verificar ambos formatos sin sobrescribir el original.
+- [ ] Validar las operaciones Delete/Re-Create/New Product contra el contrato del PIM y auditar un traslado real entre parents; la cobertura de traslado se ha probado con casos sintéticos.
+
+### Conversión corregida y muestra fija (0.2.7)
+
+- [x] Guardar reglas v1.5: la fila del propio single convertido pasa a parent Re-Create; sus datos core pasan exactamente a una primera hija New Product y las nuevas hijas siguen debajo.
+- [x] Validar la excepción de conservación: no generar Delete ni un parent adicional para el single convertido. Mantener Delete para otros singles absorbidos y variantes trasladadas.
+- [x] Registrar el antes completo del single y comprobar integridad de identificadores, retail, orden y correspondencia con su primera hija.
+- [x] Preparar un manifiesto técnico estable de 10–20 productos, incluyendo singles/parents y mostrando el número de referencias existentes; sin consultas externas durante la preparación.
+- [x] Ejecutar/reanudar la muestra desde CLI/portal conservando progreso por producto, reutilizando evidencia y reconstruyendo la propuesta de toda la muestra sin ampliar las consultas al lote completo.
+- [ ] Ejecutar y auditar la muestra real de Lewmar: preparación realizada con 12 productos (10 singles y 2 parents, 21 referencias existentes), sin ejecución externa de la muestra todavía.
+
+### Status, medición y revisión guiada (0.2.8)
+
+- [x] Guardar reglas v1.6: todos los exports entran sin optimizar ni investigar; Status del archivo y Action no prueban avance.
+- [x] Persistir Status propio por producto y proyectarlo en Excel/CSV: pending, researching, researched, needs_review, validated y rejected. Separar evidencia procesada de revisión explícita.
+- [x] Medir duración, solicitudes CLI de IA, visitas, caché, bloqueos, reutilización e interrupciones; acumular el piloto sin duplicar contadores de sus productos.
+- [x] Revisar desde el portal origen, propuesta, hechos y URL. Validar solo evidencia completa; rechazar restaurando todos los productos relacionados, conservando la fuente.
+- [x] Guardar revisiones con responsable, fecha y huella; invalidarlas si cambia la propuesta/evidencia. No ampliar la muestra al consultar revisiones.
+- [ ] Ejecutar la muestra real con métricas y auditar el 100 % mediante la revisión guiada; corregir omisiones y falsos positivos encontrados.
+- [ ] Completar contrato PIM y regla de SKU, preparar salida final validada y después habilitar lote completo por bloques.
 
 Los porcentajes delimitan etapas del plan. No miden el avance real. El responsable del catálogo decide las reglas de negocio. Desarrollo implementa y registra resultados. Durante el piloto ambos contrastan la evidencia.
 
@@ -19,7 +71,7 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 | 20–35 | Extracción directa y por modelo | Ejemplos sintéticos | Desarrollo |
 | 35–50 | Decisiones, memoria y reanudación | Validación de las dos rutas | Desarrollo |
 | 50–60 | Lector del export real | Archivo local elegido | Ambos |
-| 60–70 | Marca, muestra y adaptación al sitio | Estado de optimización comprobado | Ambos |
+| 60–70 | Marca, muestra y adaptación al sitio | Export declarado sin investigar y estructura elegible | Ambos |
 | 70–75 | Contrato del CSV | Plantilla aceptada y reglas de SKU | Ambos |
 | 75–85 | Piloto revisado de 10 a 20 productos | Preparación del archivo y fuentes | Ambos |
 | 85–95 | Lote completo de una marca | Piloto y formato aprobados | Ambos |
@@ -67,12 +119,12 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 ## 05. Inspeccionar el export local
 
-- [x] Leer el XLSX de una fila, conservar los identificadores como texto y comprobar la reanudación. La muestra de familias permitió verificar que el parent y sus hijas comparten Slug. El export completo debe permitir comprobar la etiqueta Data Optimized.
+- [x] Leer el XLSX de una fila, conservar identificadores y comprobar reanudación. Parent e hijas comparten Slug. La directriz actual declara todos los exports sin optimizar; no se necesita Data Optimized.
 
-- [ ] Recibir la ruta local elegida y registrar huella del archivo, fecha, formato, hojas, encabezados y conteos. Leer sin modificar el original. No consultar Drive.
-- [ ] Identificar marca, SKU, número de parte, identificadores alternos, título, estado de optimización y vínculo entre productos y variantes. Distinguir campos obligatorios, opcionales y ausentes.
-- [ ] Conservar como texto ceros iniciales, guiones, mayúsculas y valores como NA. Si el archivo ya perdió precisión o presenta fórmulas o identificadores numéricos ambiguos, pedir una reexportación como texto.
-- [ ] Documentar cómo se agrupan padres, hijos y productos simples. Probar una familia existente, un huérfano, un duplicado y una referencia repetida en dos marcas. Conciliar filas originales con productos únicos y excepciones.
+- [x] Recibir el CSV completo de Lewmar, registrar huella, fechas, formato, encabezados y conteos. El lector XLSX exige una única hoja. Leer sin modificar el original y conservar una copia exacta. No consultar Drive.
+- [x] Identificar marca, SKU, número de parte, título y vínculo por Slug. Registrar ausencias: el export recibido no incluye estado explícito de optimización ni identificador alterno.
+- [x] Conservar como texto ceros iniciales, guiones, mayúsculas y valores como NA; rechazar fórmulas e identificadores numéricos ambiguos en XLSX.
+- [x] Documentar agrupación y probar familias existentes, huérfanos, duplicados y referencias repetidas entre marcas. Conciliar 393 filas originales con 300 productos y conservar excepciones en el inventario.
 
 **Se avanza cuando** se conoce la unidad de conteo, se puede explicar cada exclusión y los identificadores coinciden con los originales. Una fila sin padre claro queda en revisión.
 
@@ -80,12 +132,12 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 - [x] Verificar el catálogo y una ficha Magento real. La búsqueda llegó al producto mediante redirecciones 302 y 301. Se confirmó la relación entre dos referencias y sus opciones. Playwright espacia las visitas al mismo servidor al menos seis segundos.
 
-- [ ] Contar productos únicos por marca después de agrupar. Verificar con un campo explícito o un reporte completo del PIM cuáles siguen sin optimizar. Una etiqueta ausente en un archivo parcial no basta.
-- [ ] Priorizar marcas menos conocidas con 200 a 400 productos. Documentar el conteo, la prueba de estado y la cobertura de fuentes oficiales. Si hay empate, preferir la mejor cobertura de modelo y número de parte.
-- [ ] Seleccionar de 10 a 20 productos distintos y conservar la lista exacta. Distribución inicial sugerida para 12 casos con cuatro con variantes, tres sin variantes, tres ambiguos o conflictivos y dos con acceso difícil. Ajustar según disponibilidad y distinguir los controles simulados.
+- [x] Contar productos de origen por marca: Lewmar, 300 por Slug. Todos los exports se declaran sin optimizar ni investigar; el avance se consulta solo en Status del programa.
+- [x] Trabajar con la marca del export indicado por el responsable. Lewmar cumple el tamaño inicial de 200–400 productos; la preferencia inicial por marcas menos conocidas no impide procesar el archivo elegido.
+- [x] Conservar muestra técnica fija de 12 productos de origen, 10 singles y 2 parents. La distribución por resultados (variantes, singles demostrados, conflictos y acceso difícil) se comprobará al investigar, sin inventar etiquetas previas.
 - [ ] Contrastar el dominio descubierto automáticamente y la cobertura del catálogo para la primera marca del PIM. Si la fuente exige PDF o selectores dinámicos, adaptar y probar el lector antes de ejecutar el piloto. Preparar una referencia de control manual.
 
-**Se avanza cuando** la marca y su elegibilidad tienen respaldo verificable. Si el export no permite decidir, dejar la elección pendiente. La muestra permanece estable aunque cambie el orden de las filas.
+**Se avanza cuando** se reconoce la estructura del export y se ha contrastado la cobertura oficial de la marca. La entrada se declara sin investigar; solo Status del programa acredita validación posterior. La selección queda fijada y vinculada a la huella de su archivo.
 
 ## 07. Acordar la importación
 
@@ -149,6 +201,11 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - **0.2.1** · Comprobación del catálogo antes de los SKU.
 - **0.2.2** · Descubrimiento automático del fabricante por nombre.
 - **0.2.3** · Ensayo individual desde XLSX. Los commits posteriores incorporaron la navegación con pausas y redirecciones (`1c8d7be`) y la exportación de familias con pandas (`49f817b`).
+- **0.2.4** · Portal de terminal con inventario, guía conversacional mediante Codex/ChatGPT, menú local y continuidad del contexto.
+- **0.2.5** · Export mixto CSV/XLSX, conservación y trazabilidad de datos, reorganización por evidencia e investigación por producto desde el portal.
+- **0.2.6** · Contrato Action, filas originales intactas, traslados entre parents, copia Excel, selección exacta y reintentos explícitos.
+- **0.2.7** · Single convertido como parent Re-Create, traslado de core a primera hija y muestra técnica fija con reanudación.
+- **0.2.8** · Status propio del programa, medición persistente de corridas y revisión guiada con decisiones vinculadas a evidencia/propuesta.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

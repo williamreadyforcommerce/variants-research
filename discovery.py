@@ -104,6 +104,8 @@ def discover(brand, engine, root, *, flat=False):
             (status='candidate' OR (? AND json_extract(result,'$.status')='official'))
             AND created_at >= datetime('now','-1 day') ORDER BY id DESC LIMIT 1""", (key, flat)).fetchone()
         if prior:
+            from telemetry import count
+            count("discovery_cache_hits")
             return verify(brand, json.loads(prior[0]), flat=flat)
         data = None
         status, reason = "review", ""
