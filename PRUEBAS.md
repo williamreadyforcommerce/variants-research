@@ -1,6 +1,14 @@
-# Registro de validación de la versión 0.2.2
+# Registro de pruebas de Apollo
 
-## Fase 4. Búsqueda automática
+## Validación del 15 de diciembre de 2026
+
+La suite local pasó 61 pruebas con `python -m unittest discover -s tests`. Cubre la pausa persistente por servidor, los destinos permitidos, la correspondencia entre opciones y referencias, la conversión de single a parent, la conservación de identificadores y la repetición de una exportación sin duplicados.
+
+En el ensayo real de Lewmar, Playwright recibió 200 en el catálogo y la ficha de muestra. El buscador respondió 302, el destino devolvió 301 y la ficha final respondió 200. Las cinco visitas respetaron seis segundos de pausa entre cada respuesta y la siguiente solicitud. El registro inicial de bloqueo correspondía a una redirección que el lector había clasificado mal. El selector Magento confirmó las opciones «3 Button» y «5 Button» por referencia.
+
+Con esa evidencia y el respaldo del single, pandas generó tres filas con el mismo Slug. El parent conservó el título y la marca. La hija de tres botones recibió el SKU y el código de barras originales. La hija nueva conservó su referencia con SKU y código de barras vacíos. En la muestra de Vimar se conservaron el parent y tres hijas. Al añadir una variante simulada dos veces, la familia creció solo una fila.
+
+## Historial de la versión 0.2.2
 
 Pasaron 48 pruebas locales, incluidas ocho nuevas de descubrimiento, caché, identidad ambigua, enlaces ajenos, destinos privados, fichas inventadas y ejecución sin dominio ni selectores manuales. La ruta de aprobación completa se validó con páginas ficticias.
 
@@ -46,4 +54,4 @@ La huella SHA-256 del CSV de prueba con 15 productos es `d59eaccf99311e27fd2c674
 
 ## Pendiente para el piloto
 
-Confirmar el export local, el formato de importación, las reglas de SKU, una marca elegible y las fuentes permitidas. Adaptar el lector y la navegación. Medir latencia y consumo reales, contrastar manualmente cada producto, repetir la interrupción con el perfil real y validar el formato sin escribir en el PIM. El lote completo y las pruebas sobre sitios de fabricantes siguen pendientes.
+Seleccionar entre 10 y 20 productos elegibles del export completo. Acordar los SKU nuevos, clasificar los campos comerciales adicionales y validar el CSV frente a una plantilla aceptada por el PIM. Durante el piloto se medirán latencia y consumo y se contrastará cada familia con su fuente.

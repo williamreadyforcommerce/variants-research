@@ -4,6 +4,10 @@
 
 **Hito tentativo.** Martes 15 de diciembre de 2026, 11:00 p. m. en Bogotá (UTC−5). El hito es el piloto. Si falta el archivo local, la autorización de una fuente o el formato vigente, se entrega el avance verificable y se reajusta la fecha. El lote completo requiere una decisión posterior.
 
+## Estado al 15 de diciembre de 2026
+
+Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. En la fase 5 se verificaron un single y una familia existente en XLSX. En la fase 6 se comprobó la navegación para una referencia real. En la fase 7 ya se genera el CSV de familias con pandas. Para ejecutar la fase 8 faltan la selección de una muestra elegible del export local, la regla de SKU nuevos y la validación del formato de importación.
+
 ## Secuencia y responsables
 
 Los porcentajes delimitan etapas del plan. No miden el avance real. El responsable del catálogo decide las reglas de negocio. Desarrollo implementa y registra resultados. Durante el piloto ambos contrastan la evidencia.
@@ -63,7 +67,7 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 ## 05. Inspeccionar el export local
 
-- [x] Ensayo de una fila XLSX en la versión 0.2.3. Se comprobó la lectura de identificadores textuales y la reanudación. El buscador quedó detenido y la evidencia indexada pasó a revisión sin filas confirmadas. La muestra carece de etiquetas para comprobar el universo optimizado.
+- [x] Leer el XLSX de una fila, conservar los identificadores como texto y comprobar la reanudación. La muestra de familias permitió verificar que el parent y sus hijas comparten Slug. El export completo debe permitir comprobar la etiqueta Data Optimized.
 
 - [ ] Recibir la ruta local elegida y registrar huella del archivo, fecha, formato, hojas, encabezados y conteos. Leer sin modificar el original. No consultar Drive.
 - [ ] Identificar marca, SKU, número de parte, identificadores alternos, título, estado de optimización y vínculo entre productos y variantes. Distinguir campos obligatorios, opcionales y ausentes.
@@ -73,6 +77,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 **Se avanza cuando** se conoce la unidad de conteo, se puede explicar cada exclusión y los identificadores coinciden con los originales. Una fila sin padre claro queda en revisión.
 
 ## 06. Seleccionar la marca y adaptar sus fuentes
+
+- [x] Verificar el catálogo y una ficha Magento real. La búsqueda llegó al producto mediante redirecciones 302 y 301. Se confirmó la relación entre dos referencias y sus opciones. Playwright espacia las visitas al mismo servidor al menos seis segundos.
 
 - [ ] Contar productos únicos por marca después de agrupar. Verificar con un campo explícito o un reporte completo del PIM cuáles siguen sin optimizar. Una etiqueta ausente en un archivo parcial no basta.
 - [ ] Priorizar marcas menos conocidas con 200 a 400 productos. Documentar el conteo, la prueba de estado y la cobertura de fuentes oficiales. Si hay empate, preferir la mejor cobertura de modelo y número de parte.
@@ -141,7 +147,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - **0.1** · Prueba integral ficticia, conector de consola y controles de seguridad.
 - **0.2** · Motor de reglas, fichas directas, búsqueda por modelo, perfil configurable y ensayos sintéticos.
 - **0.2.1** · Comprobación del catálogo antes de los SKU.
-- **0.2.2** · Descubrimiento automático del fabricante por nombre durante la fase 4.
+- **0.2.2** · Descubrimiento automático del fabricante por nombre.
+- **0.2.3** · Ensayo individual desde XLSX. Los commits posteriores incorporaron la navegación con pausas y redirecciones (`1c8d7be`) y la exportación de familias con pandas (`49f817b`).
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

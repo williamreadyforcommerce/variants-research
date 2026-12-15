@@ -1,6 +1,6 @@
 # Variantes de Apollo
 
-**Versión 0.2.3 · Ensayo de una fila XLSX.** El programa no consulta Drive ni escribe en el PIM. El export completo y la plantilla definitiva siguen pendientes.
+El programa investiga referencias en sitios oficiales y prepara familias de Apollo en un CSV de prueba. El ensayo individual confirmó dos variantes en una ficha Magento. El piloto de 10 a 20 productos y la validación del CSV con el PIM siguen pendientes. [Estado del proyecto](ROADMAP.md)
 
 ## Familias en el CSV de prueba
 
@@ -53,7 +53,7 @@ python -m pip install -r requirements.txt
 python -m playwright install --only-shell chromium
 ```
 
-Solo se instalan pandas para lectura y Playwright para Chromium. El resto pertenece a la biblioteca estándar. SQLite no requiere servidor. Si el export local acordado es XLSX se añadirá openpyxl en la etapa del lector real.
+El archivo requirements.txt fija pandas para construir y verificar el CSV, openpyxl para leer XLSX, Beautiful Soup para interpretar HTML y Playwright para navegar con Chromium. SQLite guarda el estado local.
 
 ## Ejecutar en un comando
 
@@ -123,6 +123,6 @@ El [ejemplo de perfil](demo/profile.example.json) está desactivado y no requier
 4. Ajustar `table` y `table_keys` para una tabla en la que las dos primeras columnas sean modelo y referencia y las demás sean atributos. En JSON-LD se leen `ProductGroup.hasVariant` y `Product`. Se usa `variesBy` cuando existe o `attributes` para identificar campos en la ficha y en `additionalProperty`. En su ausencia se examinan color, talla, material y patrón si están explícitos. Probar la estructura del sitio antes de habilitarlo.
 5. Cuando el alcance y el tratamiento de datos estén validados, activar `approved_pilot` y conservar `reviewer` como `codex-chatgpt`. Ejecutar `python main.py --input "ruta/al/export.csv" --brand "Marca" --limit 15`. Este modo hace consultas externas y usa la cuota de ChatGPT. La demostración integrada sigue siendo local.
 
-**Límites.** El navegador procesa HTML estático sin scripts, redirecciones ni recursos auxiliares. Los selectores dinámicos, PDF y formatos sin modelo explícito requieren adaptación. Para XLSX habrá que verificar el formato e incorporar openpyxl. La reconciliación de padres e hijos existentes y la plantilla definitiva se acordarán con el export. El CSV actual es solo de prueba.
+**Cobertura del lector.** El ensayo XLSX interpreta HTML estático, JSON-LD y selectores Magento con una correspondencia explícita entre opciones y referencias. Puede seguir hasta tres redirecciones HTTPS validadas del mismo servidor. Las fichas que requieren ejecutar JavaScript o interpretar un PDF quedan pendientes de adaptación.
 
 Los datos reales, archivos de estado y credenciales permanecen fuera del repositorio. Antes de publicar una versión se revisan los archivos y se ejecutan las pruebas desde un clon limpio.
