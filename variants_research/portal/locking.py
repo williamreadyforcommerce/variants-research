@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
-from .paths import portal_dir
+from ..paths import portal_dir
 
 
 @contextmanager

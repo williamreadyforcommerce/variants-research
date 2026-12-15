@@ -7,9 +7,9 @@ from unittest.mock import Mock
 
 from openpyxl import Workbook
 
-from variants_research.indexed import candidates
+from variants_research.research.indexed import candidates
+from variants_research.research.trial import Reader, read_one, research
 from variants_research.review import simulated
-from variants_research.trial import Reader, read_one, research
 
 HOST = "https://demo.invalid"
 SITE = {"catalog": HOST + "/catalog", "example": HOST + "/example"}
@@ -83,8 +83,8 @@ class TrialTests(unittest.TestCase):
     def test_persistent_gap_and_cooldown(self):
         from unittest.mock import patch
 
-        from variants_research.pacing import paced
-        with tempfile.TemporaryDirectory() as temp, patch("variants_research.pacing.time") as clock:
+        from variants_research.research.pacing import paced
+        with tempfile.TemporaryDirectory() as temp, patch("variants_research.research.pacing.time") as clock:
             clock.time.return_value = 100
             visit = Mock(side_effect=[dict(status="ok"), dict(status="blocked", retry_after="90000")])
             for _ in range(2):
@@ -109,7 +109,9 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(self.browser.read.call_count, 2)
 
     def test_explicit_selection(self):
-        from variants_research.trial import BeautifulSoup, analyze
+        from bs4 import BeautifulSoup
+
+        from variants_research.research.trial import analyze
         options = [{"id": "a", "label": "Blue", "products": ["1"]},
                    {"id": "b", "label": "Red", "products": ["2"]}]
         cfg = dict(attributes={"5": dict(id="5", label="Color", options=options)},

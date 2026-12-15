@@ -9,13 +9,10 @@ from unittest.mock import Mock, patch
 import pandas as pd
 
 from tests.fixtures import business_records, parent, report, single
-from variants_research.export_workflow import (
-    evidence_reports,
-    inspect_local,
-    inventory,
-    workflow,
-)
-from variants_research.families import read_table
+from variants_research.exports.evidence import evidence_reports
+from variants_research.exports.inventory import inventory
+from variants_research.exports.tables import read_table
+from variants_research.exports.workflow import inspect_local, workflow
 
 
 class ExportTests(unittest.TestCase):
@@ -182,23 +179,23 @@ class ExportTests(unittest.TestCase):
         engine = Mock()
         def obtain(path, brand, root, passed_engine, **kwargs):
             self.assertIs(passed_engine, engine)
-            self.assertFalse(kwargs["export"])
+            self.assertNotIn("export", kwargs)
             return {"status": "review", "reason": "Bloqueo ficticio"}
-        with patch("variants_research.trial.trial", side_effect=obtain) as research:
+        with patch("variants_research.exports.workflow.trial", side_effect=obtain) as research:
             workflow(self.path, self.runs, slug="family", investigate=True, engine=engine)
             workflow(self.path, self.runs, slug="family", investigate=True, engine=engine)
             self.assertEqual(research.call_count, 2)
         self.evidence(report())
-        with patch("variants_research.trial.trial") as research:
+        with patch("variants_research.exports.workflow.trial") as research:
             workflow(self.path, self.runs, slug="family", investigate=True, engine=engine)
             research.assert_not_called()
 
     def test_interrupted_request_is_not_automatically_repeated(self):
         self.write([single()])
-        with patch("variants_research.trial.trial", side_effect=KeyboardInterrupt):
+        with patch("variants_research.exports.workflow.trial", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 workflow(self.path, self.runs, slug="one", investigate=True, engine=Mock())
-        with patch("variants_research.trial.trial") as research:
+        with patch("variants_research.exports.workflow.trial") as research:
             workflow(self.path, self.runs, slug="one", investigate=True, engine=Mock())
             research.assert_not_called()
 
@@ -214,7 +211,7 @@ class ExportTests(unittest.TestCase):
     def test_source_and_rules_change_create_new_scope(self):
         self.write([single()])
         _, _, first = inspect_local(self.path, self.runs)
-        with patch("variants_research.export_workflow.load_rules", return_value={"version": "new"}):
+        with patch("variants_research.exports.workflow.load_rules", return_value={"version": "new"}):
             _, _, second = inspect_local(self.path, self.runs)
         self.assertNotEqual(first, second)
         self.write([single(ref="009")])
@@ -243,18 +240,16 @@ class ExportTests(unittest.TestCase):
             engine.assert_not_called()
 
     def test_research_only_trial_persists_without_exporting_a_family(self):
-        from variants_research.trial import trial
+        from variants_research.research.trial import trial
         item = {"Brands": "Marca", "Part Numbers": "001", "SKU": "0001", "Title": "Test"}
         def research(reader, site, product, engine, result):
             result.update(report())
             return [["row"]]
-        with patch("variants_research.trial.discover", return_value={"catalog": "https://demo.invalid/catalog"}), \
-                patch("variants_research.trial.Browser"), patch("variants_research.trial.research", side_effect=research), \
-                patch("variants_research.trial.export_family") as export:
-            result = trial(None, "Marca", self.runs, Mock(), item=item, export=False)
+        with patch("variants_research.research.trial.discover", return_value={"catalog": "https://demo.invalid/catalog"}), \
+                patch("variants_research.research.trial.Browser"), patch("variants_research.research.trial.research", side_effect=research):
+            result = trial(None, "Marca", self.runs, Mock(), item=item)
             self.assertEqual(result["status"], "confirmed")
             self.assertIsNone(result["csv"])
-            export.assert_not_called()
             self.assertTrue(list(self.runs.glob("evidence/*/informe.json")))
 
 

@@ -1,34 +1,11 @@
 """Navegación con Playwright. El plan de fuentes lo construye Python."""
 from playwright.sync_api import Error, sync_playwright
 
-from .catalog import DEMO
+from ..paths import DEMO
+from ..telemetry import count, event
+from .demo import DEMO_SITE, FIXTURES
 from .pacing import MIN_GAP, paced
-from .sources import Source, allowed, extract, listing_url, plan_for
-
-CATALOG = "https://marca.invalid/catalogo"
-BLOCKED = "https://marca.invalid/ficha/M-04"
-SECONDARY = "https://distribuidor.invalid/catalogo"
-DETAIL = "https://marca.invalid/productos/serie-10-negro"
-SEARCH = "https://marca.invalid/buscar?modelo=M-10"
-SIBLING = "https://marca.invalid/productos/serie-10-blanco"
-OTHER = "https://marca.invalid/productos/serie-100"
-DEMO_SITE = {"catalog": "https://marca.invalid/", "brand_selector": "h1",
-             "product_selector": "a.producto", "product_prefix": "/productos/"}
-FIXTURES = {CATALOG: "catalog.html", BLOCKED: "blocked.html", SECONDARY: "secondary.html",
-            DEMO_SITE["catalog"]: "inicio.html", "https://marca.invalid/productos/grupo": "grupo.html",
-            DETAIL: "negro.html", SEARCH: "search.html", SIBLING: "blanco.html", OTHER: "otro.html"}
-
-
-def demo_sources(product):
-    if product.model == "M-04":
-        return [Source(BLOCKED)]
-    if product.model == "M-10":
-        return plan_for(product, {"detail": DETAIL, "search": "https://marca.invalid/buscar?modelo={model}",
-                                  "selector": "a.producto", "prefix": "/productos/"})
-    plan = [Source(CATALOG)]
-    if product.model == "M-09":
-        plan.append(Source(SECONDARY, "secondary"))
-    return plan
+from .sources import allowed, extract, listing_url, public_url
 
 
 class Browser:
@@ -72,7 +49,6 @@ class Browser:
                 return route.abort()
             return route.fulfill(path=DEMO / self.fixtures[target], content_type="text/html; charset=utf-8")
         if self.site and self.site.get("automatic"):
-            from .discovery import public_url
             if not public_url(target):
                 return route.abort()
         # La navegación no puede salir del destino autorizado por una redirección.
@@ -132,7 +108,6 @@ class Browser:
             context.close()
 
     def _attempt(self, url):
-        from .telemetry import count, event
         self.calls += 1
         try:
             with event("page_visit"):
@@ -156,6 +131,5 @@ class Browser:
             if result["status"] != "temporary":
                 break
         if result["status"] == "cooldown":
-            from .telemetry import count
             count("cooldowns")
         return {**result, "attempts": attempt + 1}

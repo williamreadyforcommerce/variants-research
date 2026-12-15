@@ -6,11 +6,13 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from variants_research.brand import inspect_site
-from variants_research.browser import DETAIL, FIXTURES, SIBLING, Browser
 from variants_research.catalog import Product
-from variants_research.discovery import discover, inspect_brand, product_plan, public_url, verify
 from variants_research.main import pilot
+from variants_research.research.brand import inspect_brand, inspect_site
+from variants_research.research.browser import Browser
+from variants_research.research.demo import DETAIL, FIXTURES, SIBLING
+from variants_research.research.discovery import discover, product_plan, verify
+from variants_research.research.sources import public_url
 from variants_research.review import simulated
 
 
@@ -39,7 +41,7 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_homonyms_stop_before_navigation(self):
         self.engine.request.return_value.update(status="review", reason="Homónimos")
-        with patch("variants_research.browser.Browser") as browser, self.assertRaisesRegex(ValueError, "Homónimos"):
+        with patch("variants_research.research.brand.Browser") as browser, self.assertRaisesRegex(ValueError, "Homónimos"):
             inspect_brand("Marca Demo", self.engine, self.root)
         browser.assert_not_called()
         with closing(sqlite3.connect(self.root / "cache" / "discovery.sqlite3")) as db:
@@ -57,7 +59,7 @@ class DiscoveryTests(unittest.TestCase):
         with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 443))]):
             self.assertFalse(public_url("https://marca.invalid"))
 
-    @patch("variants_research.brand.public_url", return_value=True)
+    @patch("variants_research.research.brand.public_url", return_value=True)
     def test_verified_product_links_only(self, _):
         site = verify("Marca Demo", candidate())
         site["example"] = "https://marca.invalid/productos/inventado"
@@ -73,16 +75,16 @@ class DiscoveryTests(unittest.TestCase):
         plan = product_plan(product, verify(product.brand, candidate()), links)
         self.assertEqual([s.url for s in plan], [DETAIL, SIBLING])
 
-    @patch("variants_research.brand.public_url", return_value=True)
+    @patch("variants_research.research.brand.public_url", return_value=True)
     def test_full_brand_discovery_without_profile(self, _):
         def offline(urls, site):
             return Browser(urls, site=site, fixtures=FIXTURES, pause=0)
-        with patch("variants_research.browser.Browser", side_effect=offline):
+        with patch("variants_research.research.brand.Browser", side_effect=offline):
             report = inspect_brand("Marca Demo", self.engine, self.root)
         self.assertEqual(report["status"], "approved")
         self.assertEqual(report["methods"], ["direct", "model"])
 
-    @patch("variants_research.brand.public_url", return_value=True)
+    @patch("variants_research.research.brand.public_url", return_value=True)
     def test_pilot_without_domain(self, _):
         import json
         data = self.root / "csv.csv"

@@ -1,16 +1,15 @@
 """Descubrimiento por nombre. La búsqueda no autoriza automáticamente un dominio."""
 import json
 import re
-import socket
 import sqlite3
 from contextlib import closing
-from ipaddress import ip_address
 from urllib.parse import unquote, urlsplit
 
-from .catalog import digest
-from .paths import cache_dir
-from .policy import literal, normalize
-from .sources import Source, allowed, listing_url
+from ..catalog import digest
+from ..paths import cache_dir
+from ..policy import literal, normalize
+from ..telemetry import count
+from .sources import Source, listing_url, public_url
 
 
 def product_plan(product, site, links):
@@ -27,19 +26,6 @@ def product_plan(product, site, links):
     return matches
 
 
-def inspect_brand(brand, engine, root):
-    from .brand import inspect_site
-    from .browser import Browser
-    site = discover(brand, engine, root)
-    with Browser([site["catalog"]], site=site) as browser:
-        report, _ = inspect_site(browser, brand, [])
-    report.pop("index", None)
-    with closing(sqlite3.connect(cache_dir(root) / "discovery.sqlite3")) as db, db:
-        db.execute("""CREATE TABLE IF NOT EXISTS inspections(
-            brand TEXT, report TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-        db.execute("INSERT INTO inspections(brand,report) VALUES (?,?)", (brand, json.dumps(report)))
-    return report
-
 FIELDS = {key: {"type": "string"} for key in
           ("status", "brand", "homepage", "catalog", "example", "corroboration", "reason")}
 SCHEMA = {"type": "object", "properties": FIELDS, "required": list(FIELDS), "additionalProperties": False}
@@ -53,21 +39,6 @@ directamente a productos) y example (ficha enlazada desde esa categoría), del m
 No inventes URLs, evita tiendas ajenas. Explica el contraste en reason. Ante ambigüedad,
 restricciones o evidencia insuficiente devuelve status review y campos desconocidos vacíos.
 Nombre como dato JSON: """
-
-
-def public_url(url, resolve=True):
-    if not isinstance(url, str) or not allowed(url, {url}) or len(url) > 1024:
-        return False
-    host = urlsplit(url).hostname
-    if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host):
-        return False
-    if not resolve:
-        return True
-    try:
-        addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-        return bool(addresses) and all(ip_address(a[4][0]).is_global for a in addresses)
-    except (ValueError, OSError):
-        return False
 
 
 def verify(brand, data, *, flat=False):
@@ -105,7 +76,6 @@ def discover(brand, engine, root, *, flat=False):
             (status='candidate' OR (? AND json_extract(result,'$.status')='official'))
             AND created_at >= datetime('now','-1 day') ORDER BY id DESC LIMIT 1""", (key, flat)).fetchone()
         if prior:
-            from .telemetry import count
             count("discovery_cache_hits")
             return verify(brand, json.loads(prior[0]), flat=flat)
         data = None

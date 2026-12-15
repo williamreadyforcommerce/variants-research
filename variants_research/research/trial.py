@@ -8,14 +8,15 @@ from urllib.parse import urlencode, urljoin, urlsplit
 from bs4 import BeautifulSoup
 from openpyxl import load_workbook
 
+from ..catalog import digest, output_row
+from ..paths import cache_dir, evidence_dir
+from ..policy import literal, load_rules, normalize
+from ..review import validate
+from ..storage import atomic_json
+from ..telemetry import Run, count
 from .browser import Browser
-from .catalog import digest, output_row
 from .discovery import discover
-from .families import export_family
 from .indexed import candidates, indexed
-from .paths import cache_dir, evidence_dir
-from .policy import literal, load_rules, normalize
-from .review import validate
 from .sources import allowed, structured
 
 
@@ -94,18 +95,15 @@ class Reader:
             redirect = self.db.execute("SELECT target,http FROM redirects WHERE url=? AND stamp>=datetime('now','-1 day')",
                                        (url,)).fetchone()
             if redirect:
-                from .telemetry import count
                 count("redirect_cache_hits")
                 self.log.append(dict(url=url, cached=True, status="redirect", http=redirect[1]))
                 return self.get(redirect[0], (*trail, url))
         self.seen.add(url)
         if stop:
-            from .telemetry import count
             count("stop_cache_hits")
             self.log.append({"url": url, "cached": True, "status": stop[0]})
             raise ValueError(f"Visita detenida en {url} ({stop[0]}).")
         if prior:
-            from .telemetry import count
             count("page_cache_hits")
             body = prior[0]
         else:
@@ -225,12 +223,12 @@ def analyze(doc, brand="", host=""):
 
 def research(reader, site, item, engine, report):
     brand, part = item["Brands"], item["Part Numbers"]
-    catalog, sample, count = inspect(reader, site, brand)
+    catalog, sample, product_links = inspect(reader, site, brand)
     host = urlsplit(site["catalog"]).hostname
     info, _ = analyze(sample, brand, host)
     if not (info["references"] or info["structured_rows"]):
         raise ValueError("La muestra carece de una referencia reconocible.")
-    report.update(sample=info, product_links=count)
+    report.update(sample=info, product_links=product_links)
     url = search_url(catalog, site["catalog"], part)
     if not url:
         raise ValueError("No hay formulario de búsqueda compatible.")
@@ -273,7 +271,6 @@ def research(reader, site, item, engine, report):
     db.execute("CREATE TABLE IF NOT EXISTS opinions(id PRIMARY KEY, reply)")
     cached = db.execute("SELECT reply FROM opinions WHERE id=?", (key,)).fetchone()
     if cached:
-        from .telemetry import count
         count("decision_cache_hits")
     reply = json.loads(cached[0]) if cached else engine(context)
     with db:
@@ -283,7 +280,7 @@ def research(reader, site, item, engine, report):
     return [output_row(item["SKU"], model, ref, options) for ref, options in rows]
 
 
-def _trial(path, brand, root, engine, *, refresh=False, gap=6, mapping=None, item=None, export=True):
+def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export=None):
     item = read_one(path) if item is None else item
     if brand and normalize(brand) != normalize(item["Brands"]):
         raise ValueError("La marca solicitada difiere del Excel.")
@@ -318,20 +315,20 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, mapping=None, ite
         report["rows"] = len(rows)
         if export:
             try:
-                report["file_rows"] = export_family(path, report, out / "prueba.csv", mapping)
+                report["file_rows"] = export(report, out / "prueba.csv")
             except ValueError as exc:
                 report.update(status="review", export_error=str(exc), csv=None)
         else:
             report["csv"] = None
-        data = json.dumps(report, ensure_ascii=False, indent=2)
-        (out / "informe.json").write_text(data, encoding="utf-8")
+        atomic_json(out / "informe.json", report)
         with db:
-            db.execute("INSERT INTO trials(sku,report) VALUES(?,?)", (item["SKU"], data))
+            db.execute("INSERT INTO trials(sku,report) VALUES(?,?)",
+                       (item["SKU"], json.dumps(report, ensure_ascii=False, indent=2)))
     return report
 
 
 def trial(path, brand, root, engine, **kwargs):
-    from .telemetry import Run
+    """Investiga una referencia. `export(informe, destino)` escribe el CSV y devuelve sus filas."""
     with Run(root, "reference_trial", brand=brand) as run:
         report = _trial(path, brand, root, engine, **kwargs)
         run.data["result"] = report["status"]

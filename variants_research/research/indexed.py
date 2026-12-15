@@ -3,7 +3,8 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from .catalog import digest
+from ..catalog import digest
+from ..telemetry import count
 from .sources import allowed
 
 FIELDS = {key: {"type": "string"} for key in ("url", "section", "excerpt")}
@@ -24,7 +25,6 @@ def indexed(engine, db, catalog, part):
     prior = db.execute("SELECT result FROM snippets WHERE id=? AND stamp>=datetime('now','-1 day')",
                        (key,)).fetchone()
     if prior:
-        from .telemetry import count
         count("index_cache_hits")
         data = json.loads(prior[0])
     else:

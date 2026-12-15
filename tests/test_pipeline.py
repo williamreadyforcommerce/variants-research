@@ -7,20 +7,14 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from variants_research.browser import (
-    BLOCKED,
-    CATALOG,
-    FIXTURES,
-    SECONDARY,
-    Browser,
-    Source,
-    allowed,
-    demo_sources,
-)
 from variants_research.catalog import DEMO, HEADERS, OUT, Product, read_csv, sample, write_csv
+from variants_research.codex import Codex
 from variants_research.main import demo_revision
-from variants_research.pipeline import run
-from variants_research.review import Codex, collect, decision, simulated, validate
+from variants_research.research.browser import Browser
+from variants_research.research.demo import BLOCKED, CATALOG, FIXTURES, SECONDARY, demo_sources
+from variants_research.research.pipeline import run
+from variants_research.research.sources import Source, allowed
+from variants_research.review import collect, decision, simulated, validate
 
 FILE = DEMO / "products.csv"
 BRAND = "Marca Demo"
@@ -119,7 +113,7 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(validate(c, decision("single", "test", ["n"]))[0], "review")
 
     def test_refuse_other_auth(self):
-        with patch("variants_research.review.shutil.which", return_value="codex.exe"), patch.object(Codex, "run") as cmd:
+        with patch("variants_research.codex.shutil.which", return_value="codex.exe"), patch.object(Codex, "run") as cmd:
             cmd.return_value = Mock(stdout="", stderr="Logged in with API key")
             with self.assertRaises(RuntimeError):
                 Codex()
@@ -142,7 +136,7 @@ class BrowserTests(unittest.TestCase):
             b.read(CATALOG)
             self.assertEqual(b.calls, expected)
 
-    @patch("variants_research.pipeline.inspect_site", return_value=APPROVAL)
+    @patch("variants_research.research.pipeline.inspect_site", return_value=APPROVAL)
     def test_official_first_and_blocked_fallback(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             browser = Mock()
@@ -160,7 +154,7 @@ class BrowserTests(unittest.TestCase):
 
 
 class ResumeTests(unittest.TestCase):
-    @patch("variants_research.pipeline.inspect_site", return_value=APPROVAL)
+    @patch("variants_research.research.pipeline.inspect_site", return_value=APPROVAL)
     def test_duplicate_ref_between_products(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             second = Product("0002", BRAND, "M-02", "")
@@ -173,7 +167,7 @@ class ResumeTests(unittest.TestCase):
             self.assertEqual(result["groups"]["review"], ["0001", "0002"])
             self.assertEqual(result["rows"], 0)
 
-    @patch("variants_research.pipeline.inspect_site", return_value=APPROVAL)
+    @patch("variants_research.research.pipeline.inspect_site", return_value=APPROVAL)
     def test_interrupted_external_call_not_repeated(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             browser = Mock()

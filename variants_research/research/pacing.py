@@ -5,7 +5,7 @@ from contextlib import closing
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
-from .catalog import DEMO, digest
+from ..catalog import DEMO, digest
 
 MIN_GAP = 6
 

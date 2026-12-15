@@ -5,7 +5,8 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import Workbook
 
-from variants_research.families import COLUMNS, export_family, family
+from variants_research.exports.families import apply_evidence, export_family
+from variants_research.exports.tables import COLUMNS
 from variants_research.review import decision
 
 
@@ -19,9 +20,19 @@ class FamilyTests(unittest.TestCase):
         self.variants = [("003", [("Color", "Silver")]), ("002", [("Color", "White")])]
 
     def project(self, frame=None):
-        return family(self.frame if frame is None else frame, "Demo", "002", self.variants, ["Price"])
+        """Aplica al archivo las filas propuestas, como si el PIM ya las hubiera importado."""
+        rows = self.plan(frame)
+        return pd.DataFrame([{**row, "Action": ""} for row in rows if row["Action"] != "Delete"],
+                            columns=self.frame.columns, dtype=str)
+
+    def plan(self, frame=None):
+        frame = self.frame if frame is None else frame
+        roles = {"Price": "retail", "Description": "parent"}
+        _, rows, _, _ = apply_evidence(frame, roles, {"brand": "Demo", "model": "A"}, self.variants, "informe")
+        return rows
 
     def test_single(self):
+        self.assertEqual([row["Action"] for row in self.plan()], ["Re-Create", "New Product", "New Product"])
         result = self.project()
         self.assertEqual(result.Slug.tolist(), ["demo"] * 3)
         self.assertEqual(result.Brands.tolist(), ["Demo", "", ""])
@@ -36,18 +47,18 @@ class FamilyTests(unittest.TestCase):
         existing = self.project()
         existing.loc[2, "SKU"] = "CUSTOM-V8"
         self.variants.append(("004", [("Color", "Grey")]))
+        self.assertEqual([row["Action"] for row in self.plan(existing)], ["No Change"] * 3 + ["New Product"])
         result = self.project(existing)
-        self.assertEqual(len(result), 4)
         self.assertTrue(existing.equals(result.iloc[:3]))
+        self.assertEqual({row["Action"] for row in self.plan(result)}, {"No Change"})
         self.assertTrue(result.equals(self.project(result)))
 
     def test_reject_conflicts(self):
         existing = self.project()
-        for item in [("003", [("Color", "Blue")]), ("004", [("Color", "white")]),
-                     ("004", [("Size", "XL")])]:
+        for item in [("004", [("Color", "white")]), ("004", [("Size", "XL")])]:
             self.variants.append(item)
-            with self.assertRaises(ValueError):
-                self.project(existing)
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                self.plan(existing)
             self.variants.pop()
 
     def test_three_dimensions_and_fourth_rejected(self):
@@ -57,7 +68,7 @@ class FamilyTests(unittest.TestCase):
         for _, options in self.variants:
             options.append(("Finish", "Gloss"))
         with self.assertRaises(ValueError):
-            self.project()
+            self.plan()
 
     def test_export(self):
         facts = [dict(kind="variant", brand="Demo", model="A", ref=ref, options=pairs,

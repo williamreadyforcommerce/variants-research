@@ -1,12 +1,12 @@
-"""Portal conversacional local. Codex propone acciones; Python valida y ejecuta."""
+"""Salida de terminal: colores, panel de contexto e indicador de actividad."""
 import os
 import sys
 import threading
 from contextlib import contextmanager
 
-from .paths import PROJECT
+from ..exports.status import LABELS
 
-ROOT = PROJECT
+
 class Screen:
     def __init__(self):
         self.color = sys.stdout.isatty() and "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb"
@@ -47,7 +47,6 @@ class Screen:
             if entry.get("proposal"):
                 self.say(f"     Propuesta: {entry['proposal']} · {entry['plan']}", "90")
             if entry.get("status_counts"):
-                from .audit import LABELS
                 self.say("     Status: " + " · ".join(f"{LABELS[key]}: {value}" for key, value in entry["status_counts"].items()), "90")
         if state["runs"]:
             self.say(f"\n  {len(state['runs'])} lotes guardados · consulta estado para ver sus contadores.", "90")
@@ -79,5 +78,3 @@ def busy(screen, label):
     finally:
         stop.set()
         thread.join()
-
-

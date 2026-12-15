@@ -1,6 +1,7 @@
 """Prueba optativa con la sesión de ChatGPT y una única familia ficticia."""
+from .codex import Codex
 from .policy import load_rules
-from .review import Codex, validate
+from .review import validate
 
 
 def main():

@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tests.fixtures import business_records, parent, report, single
-from variants_research.actions import validate_plan
-from variants_research.export_workflow import workflow
-from variants_research.families import BASE_COLUMNS, COLUMNS, read_table
+from variants_research.exports.actions import validate_plan
+from variants_research.exports.tables import BASE_COLUMNS, COLUMNS, read_table
+from variants_research.exports.workflow import workflow
 from variants_research.review import decision
 
 
@@ -138,7 +138,7 @@ class ActionTests(unittest.TestCase):
         from variants_research import main
         self.write([single(), single("other", "009", "0009")])
         self.evidence(report())
-        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.review.Codex") as engine:
+        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.exports.workflow.Codex") as engine:
             status = main.main(["--input", str(self.path), "--investigate-export", "--product-number", "1"])
             self.assertEqual(status, 0)
             engine.assert_not_called()
@@ -157,7 +157,7 @@ class ActionTests(unittest.TestCase):
 
     def test_retry_review_is_explicit_and_uses_selected_product(self):
         self.write([single()])
-        with patch("variants_research.trial.trial", return_value={"status": "review", "reason": "Ensayo"}) as research:
+        with patch("variants_research.exports.workflow.trial", return_value={"status": "review", "reason": "Ensayo"}) as research:
             self.run_plan(slug="one", investigate=True, engine=Mock())
             self.run_plan(slug="one", investigate=True, engine=Mock())
             self.assertEqual(research.call_count, 1)
@@ -167,7 +167,7 @@ class ActionTests(unittest.TestCase):
     def test_refresh_revalidates_even_when_evidence_is_known(self):
         self.write([single()])
         self.evidence(report())
-        with patch("variants_research.trial.trial", return_value={"status": "review", "reason": "Ensayo"}) as research:
+        with patch("variants_research.exports.workflow.trial", return_value={"status": "review", "reason": "Ensayo"}) as research:
             self.run_plan(slug="one", investigate=True, refresh=True, engine=Mock())
             self.assertTrue(research.call_args.kwargs["refresh"])
 

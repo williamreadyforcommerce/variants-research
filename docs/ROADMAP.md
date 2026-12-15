@@ -68,6 +68,12 @@ Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. La fase 5
 - [x] Organizar `runs/` por función y archivar las corridas superadas. El alcance de un export ya no cambia al formatear o mover código.
 - [x] Añadir Ruff y conectar el lanzador npm al paquete.
 
+### Optimización del código (0.2.10)
+
+- [x] Separar el paquete en `research`, `exports` y `portal`, sin importaciones circulares y con una prueba que lo vigila.
+- [x] Dividir las funciones de planificación, estado del portal, línea de comandos y validación; limitar su complejidad con Ruff.
+- [x] Retirar la conversión de familias anterior a Action, los parámetros sin uso y la lógica repetida.
+
 Los porcentajes delimitan etapas del plan. No miden el avance real. El responsable del catálogo decide las reglas de negocio. Desarrollo implementa y registra resultados. Durante el piloto ambos contrastan la evidencia.
 
 | Etapa | Entrega | Depende de | Responsable |
@@ -213,6 +219,7 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - **0.2.7** · Single convertido como parent Re-Create, traslado de core a primera hija y muestra técnica fija con reanudación.
 - **0.2.8** · Status propio del programa, medición persistente de corridas y revisión guiada con decisiones vinculadas a evidencia/propuesta.
 - **0.2.9** · Paquete Python, `runs/` organizado por función, identidad estable de los exports y linter.
+- **0.2.10** · Paquete por capas, funciones acotadas y retirada de código obsoleto, sin cambios en los resultados.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

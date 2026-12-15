@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from variants_research.browser import Browser
-from variants_research.review import Codex
+from variants_research.codex import Codex
+from variants_research.research.browser import Browser
 from variants_research.telemetry import Run, count, event, latest
 
 

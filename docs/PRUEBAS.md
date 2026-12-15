@@ -1,5 +1,9 @@
 # Registro de pruebas de Apollo
 
+## Optimización del código 0.2.10 · 15 de diciembre de 2026
+
+La suite pasó 139 pruebas locales y Ruff no informó errores. Se comparó la versión anterior con la nueva sobre 6.000 catálogos ficticios generados al azar: inventario, plan, invariantes, decisiones de revisión y agrupación de evidencias dieron el mismo resultado, incluidos los mensajes de error. El estado del portal, sus 18 acciones y los comandos que generan también coinciden con el proyecto real. La propuesta de Lewmar es idéntica byte por byte y la muestra fija conserva sus 12 Slugs. Se comprobaron el lanzador npm y la demostración de 15 productos. No se ejecutaron consultas reales a Codex ni a sitios web.
+
 ## Reorganización del proyecto 0.2.9 · 15 de diciembre de 2026
 
 La suite pasó 138 pruebas locales y Ruff no informó errores. Tras mover el código al paquete y ordenar `runs/`, se regeneró la propuesta de Lewmar sin IA ni visitas: el CSV es idéntico byte por byte al de la 0.2.8, la muestra fija conserva los mismos 12 Slugs y el Status sigue en 2 researched y 298 pending. El archivo original no cambió. También se comprobaron `npm run variants-research -- --status` y la demostración de 15 productos. No se ejecutó la investigación real de la muestra.

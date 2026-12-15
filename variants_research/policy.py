@@ -1,14 +1,14 @@
 """Reglas persistentes y controles que ninguna respuesta de IA puede desactivar."""
-import json
 import re
 import unicodedata
 
 from .catalog import MAX_OPTIONS
-from .paths import RULES as FILE
+from .paths import RULES
+from .storage import read_json
 
 
-def load_rules(path=FILE):
-    rules = json.loads(path.read_text(encoding="utf-8"))
+def load_rules(path=RULES):
+    rules = read_json(path)
     if (not isinstance(rules, dict) or set(rules) != {"version", "min_options", "max_options", "instructions"}
             or not isinstance(rules["version"], str) or not rules["version"].strip()
             or type(rules["min_options"]) is not int or type(rules["max_options"]) is not int
@@ -35,64 +35,91 @@ def atomic(value):
     return "/" not in re.sub(r"\d+/\d+", "", value)
 
 
+class Rejected(ValueError):
+    """La evidencia no permite formar el grupo; el mensaje es el motivo de revisión."""
+
+
 def group_rows(context, facts, ids):
     """Una sola tupla de opciones por referencia, con las mismas claves en todo el grupo."""
-    def reject(reason):
-        return reason, []
+    try:
+        return "", _group(context, facts, ids)
+    except Rejected as rejection:
+        return str(rejection), []
 
+
+def _group(context, facts, ids):
     evidence = [e for e in facts.values() if e["kind"] == "variant"]
     methods = {e["method"] for e in evidence}
     if methods not in ({"direct"}, {"model"}):
-        return reject("Sin evidencia coherente de variantes")
+        raise Rejected("Sin evidencia coherente de variantes")
     if any(facts[k]["kind"] != "variant" for k in ids):
-        return reject("Una nota no acredita una combinación")
+        raise Rejected("Una nota no acredita una combinación")
     if len({e["family"] for e in evidence if e.get("family")}) > 1:
-        return reject("Identificadores de familia contradictorios")
+        raise Rejected("Identificadores de familia contradictorios")
     if methods == {"model"}:
-        origins = {e["source"] for e in evidence}
-        if len(origins) < 2 or not context.get("model_checked"):
-            return reject("Faltan fichas independientes verificadas por modelo")
-        for origin in origins:
-            if len({e["ref"] for e in evidence if e["source"] == origin}) > 1:
-                return reject("No se puede atribuir una sola referencia a la ficha")
-        if any(not e.get("brand") for e in evidence):
-            return reject("Ficha sin marca comprobable")
-    fields = {}
-    by_ref, by_tuple = {}, {}
-    records = {}
-    for e in evidence:
-        pairs = e["options"]
-        if not isinstance(pairs, list) or not 1 <= len(pairs) <= MAX_OPTIONS:
-            return reject("El grupo requiere entre 1 y 3 opciones. No se recortan dimensiones.")
-        if not literal(e["ref"]):
-            return reject("Referencia incompleta o inválida")
-        options = {}
-        for pair in pairs:
-            if (not isinstance(pair, (list, tuple)) or len(pair) != 2
-                    or not atomic(pair[0]) or not atomic(pair[1])):
-                return reject("Falta un nombre o valor individual de opción")
-            name, value = pair
-            key = normalize(name)
-            if key in options:
-                return reject("Opción repetida")
-            options[key] = value
-        if not fields:
-            fields = {normalize(name): name for name, _ in pairs}
-        if fields.keys() != options.keys():
-            return reject("Las variantes no comparten las mismas opciones")
-        ref = e["ref"]
-        key = tuple(normalize(options[field]) for field in fields)
-        if (by_ref.setdefault(ref, key) != key or by_tuple.setdefault(key, ref) != ref):
-            return reject("Referencias o combinaciones contradictorias")
-        records.setdefault(ref, [(name, options[k]) for k, name in fields.items()])
+        _check_independent_pages(context, evidence)
+    records = _combinations(evidence)
     if len(records) < 2 or {facts[k]["ref"] for k in ids} != set(records):
-        return reject("Referencias insuficientes o sin citar")
+        raise Rejected("Referencias insuficientes o sin citar")
     if context.get("part") and context["part"] not in records:
-        return reject("La referencia de origen no está en la familia")
+        raise Rejected("La referencia de origen no está en la familia")
     if methods == {"model"}:
         if len({facts[k]["source"] for k in ids}) < 2:
-            return reject("Faltan citas de fichas distintas")
-        # Una especificación compartida por todas las fichas no diferencia variantes.
-        varying = [i for i in range(len(fields)) if len({key[i] for key in by_tuple}) > 1]
-        records = {ref: [options[i] for i in varying] for ref, options in records.items()}
-    return "", [(ref, records[ref]) for ref in sorted(records)]
+            raise Rejected("Faltan citas de fichas distintas")
+        records = _varying_options(records)
+    return [(ref, records[ref]) for ref in sorted(records)]
+
+
+def _check_independent_pages(context, evidence):
+    """Un grupo por modelo requiere una ficha propia y comprobada para cada referencia."""
+    references = {}
+    for e in evidence:
+        references.setdefault(e["source"], set()).add(e["ref"])
+    if len(references) < 2 or not context.get("model_checked"):
+        raise Rejected("Faltan fichas independientes verificadas por modelo")
+    if any(len(refs) > 1 for refs in references.values()):
+        raise Rejected("No se puede atribuir una sola referencia a la ficha")
+    if any(not e.get("brand") for e in evidence):
+        raise Rejected("Ficha sin marca comprobable")
+
+
+def _combinations(evidence):
+    """Opciones por referencia, en el orden de nombres de la primera evidencia."""
+    fields, records, by_ref, by_tuple = {}, {}, {}, {}
+    for e in evidence:
+        options = _options(e)
+        if not fields:
+            fields = {normalize(name): name for name, _ in e["options"]}
+        if fields.keys() != options.keys():
+            raise Rejected("Las variantes no comparten las mismas opciones")
+        ref = e["ref"]
+        key = tuple(normalize(options[field]) for field in fields)
+        if by_ref.setdefault(ref, key) != key or by_tuple.setdefault(key, ref) != ref:
+            raise Rejected("Referencias o combinaciones contradictorias")
+        records.setdefault(ref, [(name, options[k]) for k, name in fields.items()])
+    return records
+
+
+def _options(fact):
+    pairs = fact["options"]
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= MAX_OPTIONS:
+        raise Rejected("El grupo requiere entre 1 y 3 opciones. No se recortan dimensiones.")
+    if not literal(fact["ref"]):
+        raise Rejected("Referencia incompleta o inválida")
+    options = {}
+    for pair in pairs:
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not atomic(pair[0]) or not atomic(pair[1])):
+            raise Rejected("Falta un nombre o valor individual de opción")
+        name, value = pair
+        if normalize(name) in options:
+            raise Rejected("Opción repetida")
+        options[normalize(name)] = value
+    return options
+
+
+def _varying_options(records):
+    """Una especificación compartida por todas las fichas no diferencia variantes."""
+    columns = zip(*records.values(), strict=True)
+    varying = [i for i, column in enumerate(columns) if len({normalize(value) for _, value in column}) > 1]
+    return {ref: [options[i] for i in varying] for ref, options in records.items()}

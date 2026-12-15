@@ -1,19 +1,25 @@
 """Muestra técnica fija de 10–20 productos del export mixto; sin importación al PIM."""
-import json
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .catalog import digest
-from .export_workflow import evidence_reports, prepare, reconcile, save_json, workflow
+from ..catalog import digest
+from ..storage import atomic_json, read_json
+from ..telemetry import Run, count
+from .evidence import evidence_reports
+from .inventory import pilot_candidates
+from .proposal import reconcile, save_metrics
+from .status import REVIEWED
+from .workflow import prepare, workflow
+
+FINISHED = {"completed", "needs_review"}
 
 
 def prepare_pilot(path, root, *, size=12, slugs=None, mapping=None):
     if not isinstance(size, int) or isinstance(size, bool) or not 10 <= size <= 20:
         raise ValueError("La muestra fija requiere de 10 a 20 productos")
     frame, info, folder = prepare(path, root, mapping)
-    eligible = [g for g in info["groups"] if g["eligible"] and len(g["references"]) <= 20
-                and all(frame.iloc[i]["Action"] in {"", "No Change"} for i in g["indexes"])]
+    eligible = pilot_candidates(frame, info)
     by_slug = {g["slug"]: g for g in eligible}
     if slugs is None:
         if len(eligible) < size:
@@ -43,11 +49,10 @@ def prepare_pilot(path, root, *, size=12, slugs=None, mapping=None):
                 "notice": "Export declarado sin investigar ni optimizar. Solo el Status del programa acredita avance; falta auditar la muestra y aceptar contrato PIM."}
     path = folder / ("piloto-" + digest(selection)[:12] + ".json")
     if path.exists():
-        previous = json.loads(path.read_text(encoding="utf-8"))
-        if previous != manifest:
+        if read_json(path) != manifest:
             raise ValueError("El manifiesto existente fue modificado; revise su selección antes de sustituirlo")
     else:
-        save_json(path, manifest)
+        atomic_json(path, manifest)
     return {**manifest, "manifest": str(path)}
 
 
@@ -56,7 +61,7 @@ def load_pilot(path, root, manifest_path, mapping=None):
     manifest_path = Path(manifest_path).resolve()
     if not manifest_path.is_relative_to(folder.resolve()):
         raise ValueError("El manifiesto no pertenece al alcance actual del export")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = read_json(manifest_path)
     selection = manifest.get("slugs")
     if (manifest.get("mode") != "technical" or manifest.get("source_sha256") != info["sha256"]
             or manifest.get("scope") != folder.name or manifest.get("source") != info["source"]
@@ -65,50 +70,42 @@ def load_pilot(path, root, manifest_path, mapping=None):
             or manifest.get("size") != len(selection) or manifest.get("selection_sha256") != digest(selection)
             or manifest_path.name != "piloto-" + digest(selection)[:12] + ".json"):
         raise ValueError("El archivo, código o selección del piloto cambió; prepare una nueva muestra")
-    by_slug = {g["slug"]: g for g in info["groups"]}
-    if (any(s not in by_slug or not by_slug[s]["eligible"] or len(by_slug[s]["references"]) > 20 for s in selection)
+    by_slug = {g["slug"]: g for g in pilot_candidates(frame, info)}
+    if (any(s not in by_slug for s in selection)
             or {by_slug[s]["brand"] for s in selection} != {manifest.get("brand")}):
-        raise ValueError("La selección del piloto dejó de ser elegible")
-    if any(frame.iloc[i]["Action"] not in {"", "No Change"} for s in selection for i in by_slug[s]["indexes"]):
-        raise ValueError("La muestra contiene acciones PIM pendientes de aplicar")
+        raise ValueError("La selección del piloto dejó de ser elegible o tiene acciones PIM pendientes")
     return frame, info, folder, manifest
 
 
 def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None):
     frame, info, folder, manifest = load_pilot(path, root, manifest_path, mapping)
     journal_path = Path(manifest_path).with_suffix(".progress.json")
-    journal = json.loads(journal_path.read_text(encoding="utf-8")) if journal_path.exists() else {}
+    journal = read_json(journal_path, {})
     selection = manifest["slugs"]
     try:
         for slug in selection:
-            if journal.get(slug, {}).get("state") in {"completed", "needs_review"}:
-                from .telemetry import count
+            if journal.get(slug, {}).get("state") in FINISHED:
                 count("products_resumed")
                 continue
             journal[slug] = {"state": "started", "updated_at": datetime.now(UTC).isoformat()}
-            save_json(journal_path, journal)
+            atomic_json(journal_path, journal)
             result = workflow(path, root, slug=slug, investigate=True, mapping=mapping, engine=engine)
             journal[slug] = {"state": result["status"], "updated_at": datetime.now(UTC).isoformat()}
-            save_json(journal_path, journal)
+            atomic_json(journal_path, journal)
     finally:
         # Reconstruir siempre con toda la muestra: no perder propuestas de productos anteriores.
         combined = reconcile(frame, info, folder, evidence_reports(root), target_slugs=selection)
-    ledger = json.loads((folder / "status.json").read_text(encoding="utf-8"))
+    ledger = read_json(folder / "status.json")
     states = [ledger["products"][slug]["Status"] for slug in selection]
     combined["pilot"] = {"manifest": str(Path(manifest_path)), "size": len(selection),
-                         "processed": len([s for s in selection if journal.get(s, {}).get("state") in {"completed", "needs_review"}]),
-                         "mode": "technical", "manual_audit_pending": any(s not in {"validated", "rejected"} for s in states),
+                         "processed": sum(journal.get(s, {}).get("state") in FINISHED for s in selection),
+                         "mode": "technical", "manual_audit_pending": any(s not in REVIEWED for s in states),
                          "validated_products": states.count("validated"), "rejected_products": states.count("rejected")}
-    save_json(folder / "plan.json", combined)
     return combined
 
 
 def run_pilot(path, root, manifest_path, **kwargs):
-    from .telemetry import Run
     with Run(root, "mixed_pilot", file=Path(path).name) as run:
         result = _run_pilot(path, root, manifest_path, **kwargs)
-        run.data["result"] = result["status"]
-        run.data["source_sha256"] = result["source_sha256"]
-    result["metrics"] = {"path": str(run.path), **run.data}
-    save_json(Path(result["csv"]).parent / "plan.json", result)
-    return result
+        run.data.update(result=result["status"], source_sha256=result["source_sha256"])
+    return save_metrics(result, run)

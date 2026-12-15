@@ -1,5 +1,5 @@
 """Constructores compartidos de datos ficticios; no dependen de módulos de prueba."""
-from variants_research.families import COLUMNS, read_table
+from variants_research.exports.tables import COLUMNS, read_table
 from variants_research.review import decision
 
 

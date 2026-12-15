@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.fixtures import business_records, report, single
-from variants_research.audit import decide, review_case
-from variants_research.export_workflow import workflow
-from variants_research.families import COLUMNS, read_table
+from variants_research.exports.audit import decide, review_case
+from variants_research.exports.tables import COLUMNS, read_table
+from variants_research.exports.workflow import workflow
 
 
 class AuditTests(unittest.TestCase):
@@ -133,11 +133,11 @@ class AuditTests(unittest.TestCase):
             decide(self.path, self.runs, product_number=1, decision="rejected", fingerprint=case["fingerprint"])
 
     def test_guided_portal_review_records_only_explicit_local_choice(self):
-        from variants_research.portal import Portal
+        from variants_research.portal.app import Portal
         self.write([single()])
         self.evidence()
         portal = Portal(self.root, offline=True)
-        with patch("builtins.input", side_effect=["1", "v", ""]), patch("builtins.print"), patch("variants_research.review.Codex") as engine:
+        with patch("builtins.input", side_effect=["1", "v", ""]), patch("builtins.print"), patch("variants_research.exports.workflow.Codex") as engine:
             portal.review_results(self.path)
             engine.assert_not_called()
         self.assertEqual(review_case(self.path, self.runs)["counts"], {"validated": 1})
@@ -146,7 +146,7 @@ class AuditTests(unittest.TestCase):
         from variants_research import main
         self.write([single()])
         self.evidence()
-        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.review.Codex") as engine:
+        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.exports.workflow.Codex") as engine:
             result = main.main(["--input", str(self.path), "--review-export", "--product-number", "1", "--decision", "validate"])
             self.assertEqual(result, 2)
             engine.assert_not_called()
@@ -154,7 +154,7 @@ class AuditTests(unittest.TestCase):
     def test_metrics_and_research_status_survive_interruption(self):
         from variants_research.telemetry import latest
         self.write([single()])
-        with patch("variants_research.trial.trial", side_effect=KeyboardInterrupt):
+        with patch("variants_research.exports.workflow.trial", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 workflow(self.path, self.runs, product_number=1, investigate=True, engine=object())
         runs = latest(self.runs, file=self.path)

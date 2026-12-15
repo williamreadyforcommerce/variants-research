@@ -1,7 +1,9 @@
 """Planes de navegación acotados y lectura de tablas y datos estructurados públicos."""
 import json
 import re
+import socket
 from dataclasses import dataclass
+from ipaddress import ip_address
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
 
@@ -23,6 +25,21 @@ def allowed(url, urls):
                 and not any(c in unquote(p.path) for c in ("\\", "%", "\0"))
                 and not any(part in (".", "..") for part in unquote(p.path).split("/")))
     except ValueError:
+        return False
+
+
+def public_url(url, resolve=True):
+    if not isinstance(url, str) or not allowed(url, {url}) or len(url) > 1024:
+        return False
+    host = urlsplit(url).hostname
+    if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host):
+        return False
+    if not resolve:
+        return True
+    try:
+        addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        return bool(addresses) and all(ip_address(a[4][0]).is_global for a in addresses)
+    except (ValueError, OSError):
         return False
 
 

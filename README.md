@@ -145,7 +145,7 @@ python -m variants_research.main --input "files/export.xlsx" --prepare-mixed-pil
 python -m variants_research.main --input "files/export.xlsx" --run-mixed-pilot --pilot-manifest "runs/exports/export-<huella>/piloto-<seleccion>.json"
 ```
 
-El primer comando imprime la ruta exacta del manifiesto para el segundo. La cantidad admite 10–20 productos; una familia puede tener varias referencias existentes y ese total se informa por separado. Las filas con acciones pendientes y los grupos con más de 20 referencias existentes quedan fuera de la selección automática. Para una selección manual, `mixed_pilot.prepare_pilot(..., size=12, slugs=[...])` valida la lista exacta.
+El primer comando imprime la ruta exacta del manifiesto para el segundo. La cantidad admite 10–20 productos; una familia puede tener varias referencias existentes y ese total se informa por separado. Las filas con acciones pendientes y los grupos con más de 20 referencias existentes quedan fuera de la selección automática. Para una selección manual, `exports.pilot.prepare_pilot(..., size=12, slugs=[...])` valida la lista exacta.
 
 Ejecutar consume cuota de Codex/ChatGPT y consulta sitios externos. Se investiga solo la selección; las filas donantes relacionadas pueden recibir acciones con evidencia ya acreditada, sin ampliar las consultas al resto de la marca. Los informes se guardan por referencia y el manifiesto tiene su propio archivo `.progress.json`. Al reanudar se omiten los productos ya terminados o en revisión; los intentos inciertos se conservan para repetición explícita. La reconstrucción acumulada mantiene las propuestas de toda la muestra, incluso tras una interrupción. Modificar el archivo o la selección invalida su alcance y exige preparar la muestra de nuevo. La ejecución no hace importaciones ni declara aprobada la auditoría manual.
 
@@ -193,11 +193,16 @@ Playwright contrasta el nombre en el catálogo, sus enlaces y hasta tres fichas.
 
 | Ruta | Contenido |
 | --- | --- |
-| `variants_research/` | Paquete Python: motor, flujo de exports, portal y utilidades (`paths.py` define todas las rutas) |
+| `variants_research/` | Paquete Python. En la raíz, la línea de comandos (`main.py`) y lo compartido: rutas, reglas, catálogo, validación, cliente de Codex, medición y JSON |
+| `variants_research/research/` | Navegación, descubrimiento de marcas, lectura de fuentes y obtención de evidencia |
+| `variants_research/exports/` | Exports mixtos: tablas, inventario, plan de acciones, Status, propuesta, revisión y muestra fija |
+| `variants_research/portal/` | Portal de terminal: estado, interpretación de peticiones, órdenes y ejecución |
 | `tests/` | Pruebas locales y datos ficticios compartidos |
 | `docs/` | Roadmap, propuesta técnica y resultados de pruebas |
 | `reglas/`, `demo/`, `scripts/` | Reglas de variantes, demostración y lanzador npm |
 | `files/`, `local/`, `samples/`, `runs/` | Datos locales, excluidos de Git |
+
+Las dependencias van en una sola dirección: `portal` → `exports` → `research` → módulos compartidos. `tests/test_structure.py` lo comprueba y Ruff limita la complejidad de cada función.
 
 `runs/` se organiza por función:
 

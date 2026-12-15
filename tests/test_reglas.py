@@ -8,13 +8,15 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from variants_research.browser import DETAIL, FIXTURES, SEARCH, Browser, demo_sources
 from variants_research.catalog import DEMO, Product, digest, local_sample, output_row, sample
+from variants_research.codex import Codex
 from variants_research.main import demo_revision, pilot
-from variants_research.pipeline import run
 from variants_research.policy import load_rules
-from variants_research.review import Codex, collect, decision, simulated, validate
-from variants_research.sources import Source, listing_url, plan_for, structured
+from variants_research.research.browser import Browser
+from variants_research.research.demo import DETAIL, FIXTURES, SEARCH, demo_sources
+from variants_research.research.pipeline import run
+from variants_research.research.sources import Source, listing_url, plan_for, structured
+from variants_research.review import collect, decision, simulated, validate
 
 PRODUCT = Product("0001", "Marca Demo", "M", "", "R1")
 APPROVAL = ({"status": "approved", "brand": PRODUCT.brand, "methods": ["direct"],
@@ -155,7 +157,7 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("Allow 8", after)
         self.assertNotIn("Allow 8", engine.run.call_args.args[0])
 
-    @patch("variants_research.pipeline.inspect_site", return_value=APPROVAL)
+    @patch("variants_research.research.pipeline.inspect_site", return_value=APPROVAL)
     def test_rule_change_invalidates_decisions(self, _):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "rules.json"
@@ -236,7 +238,7 @@ class ProfileTests(unittest.TestCase):
             pilot(self.path, "Marca Demo", 10, profile_path=self.root / "absent.json")
         engine.assert_not_called()
 
-    @patch("variants_research.pipeline.inspect_site", return_value=APPROVAL)
+    @patch("variants_research.research.pipeline.inspect_site", return_value=APPROVAL)
     def test_configured_pilot_with_fake_sources_and_ai(self, _):
         profile_path = self.root / "profile.json"
         profile_path.write_text(json.dumps(self.profile))

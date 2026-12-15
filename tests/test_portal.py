@@ -11,11 +11,13 @@ from unittest.mock import Mock, patch
 from openpyxl import Workbook
 
 from variants_research.catalog import digest
-from variants_research.locking import portal_lock
+from variants_research.codex import Codex, codex_binary
 from variants_research.paths import evidence_files
-from variants_research.portal import Portal
-from variants_research.portal_state import ai_context, command, interpret, snapshot
-from variants_research.review import Codex, codex_binary
+from variants_research.portal.app import Portal
+from variants_research.portal.assistant import ai_context, interpret
+from variants_research.portal.commands import command
+from variants_research.portal.locking import portal_lock
+from variants_research.portal.state import snapshot
 
 
 class PortalTests(unittest.TestCase):
@@ -129,7 +131,7 @@ class PortalTests(unittest.TestCase):
         self.assertIn("research:2", actions)
 
     def test_report_links_to_existing_family_and_checks_export_compatibility(self):
-        from variants_research.families import COLUMNS
+        from variants_research.exports.tables import COLUMNS
         from variants_research.review import decision
         path = self.root / "files/family.xlsx"
         records = [dict.fromkeys(COLUMNS, "") for _ in range(3)]
@@ -176,7 +178,7 @@ class PortalTests(unittest.TestCase):
         binary.touch()
         with patch.dict(os.environ, {"VARIANTS_CODEX_BIN": str(binary)}):
             self.assertEqual(codex_binary(), str(binary.resolve()))
-        with patch("variants_research.review.codex_binary", return_value=str(binary)), patch.object(Codex, "run") as run:
+        with patch("variants_research.codex.codex_binary", return_value=str(binary)), patch.object(Codex, "run") as run:
             run.return_value = Mock(stdout="Logged in using an API key", stderr="")
             with self.assertRaisesRegex(RuntimeError, "sesión de ChatGPT"):
                 Codex()
@@ -189,7 +191,7 @@ class PortalTests(unittest.TestCase):
     def test_mixed_export_has_local_and_next_product_actions(self):
         import csv
 
-        from variants_research.families import COLUMNS
+        from variants_research.exports.tables import COLUMNS
         path = self.root / "files/mixed.csv"
         with path.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=COLUMNS)

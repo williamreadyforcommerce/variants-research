@@ -7,23 +7,36 @@ import sqlite3
 from functools import partial
 from pathlib import Path
 
-from .browser import FIXTURES, Browser, demo_sources
-from .catalog import DEMO, digest, local_sample, sample
-from .discovery import discover, inspect_brand
-from .paths import PACKAGE
-from .pipeline import run
-from .review import Codex, simulated
-from .sources import Source, extract, plan_for
+from .catalog import digest, local_sample, sample
+from .codex import Codex
+from .exports.audit import decide, review_case
+from .exports.families import export_family
+from .exports.pilot import prepare_pilot, run_pilot
+from .exports.workflow import prepare, workflow
+from .paths import DEMO, PACKAGE, PROJECT
+from .research.brand import inspect_brand
+from .research.browser import Browser
+from .research.demo import FIXTURES, demo_sources
+from .research.discovery import discover
+from .research.pipeline import run
+from .research.sources import Source, extract, plan_for
+from .research.trial import trial
+from .review import simulated
+from .storage import read_json
+from .telemetry import latest
 
-ROOT = DEMO.parent
+ROOT = PROJECT
 PROFILE = ROOT / "local" / "profile.json"
+DECISIONS = {"validate": "validated", "reject": "rejected", "pending": "pending"}
 
 logger = logging.getLogger(__name__)
 
 
 def revision(profile, files=()):
-    inputs = [*files, *sorted(PACKAGE.glob("*.py"))]
-    return digest([profile, [(path.name, path.read_text(encoding="utf-8")) for path in inputs]])
+    """Huella del código y la configuración: un cambio abre un lote nuevo."""
+    inputs = [*((path.name, path) for path in files),
+              *((path.relative_to(PACKAGE).as_posix(), path) for path in sorted(PACKAGE.rglob("*.py")))]
+    return digest([profile, [(name, path.read_text(encoding="utf-8")) for name, path in inputs]])
 
 
 def demo_revision():
@@ -33,7 +46,7 @@ def demo_revision():
 def pilot(path, brand, limit, *, profile_path=PROFILE, output=ROOT / "runs"):
     if not profile_path.is_file():
         raise ValueError("Piloto sin configurar. Se requiere el perfil local aprobado para esta marca.")
-    profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    profile = read_json(profile_path)
     if not isinstance(profile, dict) or profile.get("reviewer") != "codex-chatgpt":
         raise ValueError("Antes de consultar la IA, habilite el perfil con sesión de ChatGPT.")
     products = local_sample(path, brand, limit, profile)
@@ -63,7 +76,7 @@ def pilot(path, brand, limit, *, profile_path=PROFILE, output=ROOT / "runs"):
         return run(products, planner, browser, engine, output, revision(profile))
 
 
-def main(argv=None):
+def parse_args(argv=None):
     cli = argparse.ArgumentParser(description="Variantes de Apollo · CSV de prueba")
     cli.add_argument("--input", type=Path, help="CSV local o XLSX de un producto.")
     cli.add_argument("--brand", help="Marca seleccionada. Opcional para XLSX.")
@@ -75,130 +88,181 @@ def main(argv=None):
     cli.add_argument("--fields", type=Path, help="JSON de columnas adicionales con rol parent o retail")
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--inspect-export", action="store_true", help="Inventariar CSV/XLSX mixto sin IA")
-    mode.add_argument("--reconcile-export", action="store_true", help="Reconstruir propuesta completa con informes locales")
-    mode.add_argument("--investigate-export", action="store_true", help="Investigar un producto/familia del export por Slug")
-    mode.add_argument("--prepare-mixed-pilot", action="store_true", help="Preparar muestra técnica fija de 10–20 productos sin consultas externas")
-    mode.add_argument("--run-mixed-pilot", action="store_true", help="Ejecutar o reanudar la muestra técnica fija del export mixto")
+    mode.add_argument("--reconcile-export", action="store_true",
+                      help="Reconstruir propuesta completa con informes locales")
+    mode.add_argument("--investigate-export", action="store_true",
+                      help="Investigar un producto/familia del export por Slug")
+    mode.add_argument("--prepare-mixed-pilot", action="store_true",
+                      help="Preparar muestra técnica fija de 10–20 productos sin consultas externas")
+    mode.add_argument("--run-mixed-pilot", action="store_true",
+                      help="Ejecutar o reanudar la muestra técnica fija del export mixto")
     mode.add_argument("--review-export", action="store_true", help="Consultar y revisar propuestas locales sin IA")
     mode.add_argument("--metrics", action="store_true", help="Consultar mediciones de corridas locales")
-    cli.add_argument("--decision", choices=("validate", "reject", "pending"), help="Decisión explícita de revisión")
+    cli.add_argument("--decision", choices=tuple(DECISIONS), help="Decisión explícita de revisión")
     cli.add_argument("--fingerprint", help="Huella de la propuesta que se acaba de revisar")
     cli.add_argument("--note", default="", help="Observación de revisión; obligatoria al rechazar")
     cli.add_argument("--reviewer", help="Responsable de la revisión local")
     cli.add_argument("--pilot-size", type=int, help="Cantidad de productos de la muestra (por defecto 12)")
     cli.add_argument("--pilot-manifest", type=Path, help="Manifiesto local de la muestra fija")
     cli.add_argument("--slug", help="Slug exacto del producto del ensayo mixto (hasta 20 referencias)")
-    cli.add_argument("--product-number", type=int, help="Posición exacta del producto en el inventario (1 es el primero)")
-    cli.add_argument("--retry-review", action="store_true", help="Reintentar explícitamente el producto en revisión")
-    args = cli.parse_args(argv)
+    cli.add_argument("--product-number", type=int,
+                     help="Posición exacta del producto en el inventario (1 es el primero)")
+    cli.add_argument("--retry-review", action="store_true",
+                     help="Reintentar explícitamente el producto en revisión")
+    return cli.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        if args.metrics:
-            from .telemetry import latest
-            print(json.dumps(latest(ROOT / "runs", file=args.input), ensure_ascii=False, indent=2))
-            return 0
-        if args.review_export:
-            from .audit import decide, review_case
-            if (not args.input or args.report or args.brand or args.limit is not None or args.refresh or args.retry_review
-                    or args.pilot_size is not None or args.pilot_manifest is not None
-                    or (args.slug is not None and args.product_number is not None)):
-                raise ValueError("Revisión requiere --input y selección opcional por --slug o --product-number")
-            if args.decision:
-                if not args.fingerprint or (args.slug is None and args.product_number is None):
-                    raise ValueError("Una decisión requiere producto y --fingerprint de la propuesta leída")
-                result = decide(args.input, ROOT / "runs", slug=args.slug, product_number=args.product_number,
-                    decision={"validate": "validated", "reject": "rejected", "pending": "pending"}[args.decision],
-                    fingerprint=args.fingerprint, note=args.note, reviewer=args.reviewer, mapping=args.fields)
-            else:
-                result = review_case(args.input, ROOT / "runs", slug=args.slug, product_number=args.product_number, mapping=args.fields)
-            print(json.dumps(result, ensure_ascii=False, indent=2))
-            return 0
-        if args.decision or args.fingerprint or args.note or args.reviewer:
-            raise ValueError("Las opciones de revisión requieren --review-export")
-        if args.prepare_mixed_pilot or args.run_mixed_pilot:
-            from .mixed_pilot import prepare_pilot, run_pilot
-            if (not args.input or args.report or args.brand or args.limit is not None or args.slug is not None
-                    or args.product_number is not None or args.refresh or args.retry_review
-                    or (args.prepare_mixed_pilot and args.pilot_manifest is not None)
-                    or (args.run_mixed_pilot and (args.pilot_manifest is None or args.pilot_size is not None))):
-                raise ValueError("Preparar usa --input y --pilot-size opcional; ejecutar requiere --input y --pilot-manifest")
-            if args.prepare_mixed_pilot:
-                result = prepare_pilot(args.input, ROOT / "runs", size=args.pilot_size if args.pilot_size is not None else 12,
-                                       mapping=args.fields)
-                print(json.dumps(result, ensure_ascii=False, indent=2))
-                return 0
-            result = run_pilot(args.input, ROOT / "runs", args.pilot_manifest, mapping=args.fields)
-            print(json.dumps({k: v for k, v in result.items() if k not in {"operations", "scope_results"}}, ensure_ascii=False, indent=2))
-            return 2 if result["status"] == "needs_review" else 0
-        if args.pilot_size is not None or args.pilot_manifest is not None:
-            raise ValueError("Las opciones de muestra requieren --prepare-mixed-pilot o --run-mixed-pilot")
-        if args.inspect_export or args.reconcile_export or args.investigate_export:
-            from .export_workflow import prepare, workflow
-            if (not args.input or args.report or args.brand or args.limit is not None
-                    or (args.slug is not None and args.product_number is not None)
-                    or ((args.refresh or args.retry_review) and not args.investigate_export)
-                    or (args.inspect_export and (args.slug is not None or args.product_number is not None))
-                    or (args.investigate_export and args.slug is None and args.product_number is None)):
-                raise ValueError("Investigar requiere --slug o --product-number; revalidar usa --refresh y reintentar --retry-review.")
-            if args.inspect_export:
-                _, info, folder = prepare(args.input, ROOT / "runs", args.fields)
-                print(json.dumps({k: v for k, v in info.items() if k != "groups" and k != "rules"}, ensure_ascii=False, indent=2))
-                print(folder / "inventario.json")
-                return 0
-            result = workflow(args.input, ROOT / "runs", slug=args.slug, product_number=args.product_number,
-                              investigate=args.investigate_export, mapping=args.fields,
-                              retry=args.retry_review, refresh=args.refresh)
-            print(json.dumps({k: v for k, v in result.items() if k != "operations"}, ensure_ascii=False, indent=2))
-            print(Path(result["csv"]).parent / "plan.json")
-            return 2 if result["status"] == "needs_review" else 0
-        if args.slug is not None or args.product_number is not None or args.retry_review:
-            raise ValueError("La selección por producto requiere un modo de export mixto.")
-        if args.input and args.input.suffix.lower() == ".xlsx":
-            from .trial import trial
-            if args.report:
-                from .families import export_family
-                report = json.loads(args.report.read_text(encoding="utf-8"))
-                if (not isinstance(report, dict) or report.get("status") != "confirmed"
-                        or args.refresh or args.limit or args.brand):
-                    raise ValueError("Use solo el XLSX, un informe confirmado y el mapa opcional.")
-                target = ROOT / "runs" / "exports" / ("report-" + digest([args.input.read_bytes().hex(), report])[:16])
-                target.mkdir(parents=True, exist_ok=True)
-                try:
-                    count = export_family(args.input, report, target / "prueba.csv", args.fields)
-                except (KeyError, TypeError, AttributeError, IndexError) as exc:
-                    raise ValueError("Informe incompleto.") from exc
-                print(f"CSV de prueba con {count} filas. Sin importación al PIM.")
-                print(target / "prueba.csv")
-                return 0
-            if args.limit not in (None, 1):
-                raise ValueError("El ensayo XLSX solo admite un producto.")
-            report = trial(args.input, args.brand, ROOT / "runs", Codex(), refresh=args.refresh,
-                           gap=args.gap, mapping=args.fields)
-            print(json.dumps(report, ensure_ascii=False, indent=2))
-            return 2 if report["status"] == "review" else 0
-        if args.report or args.fields:
-            raise ValueError("--report y --fields requieren un XLSX.")
-        if not args.brand:
-            raise ValueError("Se requiere --brand.")
-        if args.input is None:
-            if args.limit is not None:
-                raise ValueError("El límite requiere un archivo de entrada.")
-            report = inspect_brand(args.brand, Codex(), ROOT / "runs")
-            print(json.dumps(report, ensure_ascii=False, indent=2))
-            return 0 if report["status"] == "approved" else 2
-        demo = args.input.resolve() == (DEMO / "products.csv").resolve()
-        if demo:
-            products = sample(args.input, args.brand, args.limit)
-            with Browser(FIXTURES, fixtures=FIXTURES, pause=0) as browser:
-                result = run(products, demo_sources, browser, simulated, ROOT / "runs", demo_revision())
-        else:
-            result = pilot(args.input, args.brand, args.limit)
+        return _mode(args)(args)
     except KeyboardInterrupt:
         logger.warning("Proceso interrumpido. Repita el mismo comando para reanudar.")
         return 130
     except (OSError, ValueError, RuntimeError, sqlite3.Error, csv.Error) as exc:
         logger.error("%s", exc)
         return 2
+
+
+def _mode(args):
+    """Elige el modo y rechaza opciones que pertenecen a otro."""
+    if args.metrics:
+        return _metrics
+    if args.review_export:
+        return _review_export
+    if args.decision or args.fingerprint or args.note or args.reviewer:
+        raise ValueError("Las opciones de revisión requieren --review-export")
+    if args.prepare_mixed_pilot or args.run_mixed_pilot:
+        return _mixed_pilot
+    if args.pilot_size is not None or args.pilot_manifest is not None:
+        raise ValueError("Las opciones de muestra requieren --prepare-mixed-pilot o --run-mixed-pilot")
+    if args.inspect_export or args.reconcile_export or args.investigate_export:
+        return _mixed_export
+    if args.slug is not None or args.product_number is not None or args.retry_review:
+        raise ValueError("La selección por producto requiere un modo de export mixto.")
+    if args.input and args.input.suffix.lower() == ".xlsx":
+        return _apply_report if args.report else _single_trial
+    if args.report or args.fields:
+        raise ValueError("--report y --fields requieren un XLSX.")
+    if not args.brand:
+        raise ValueError("Se requiere --brand.")
+    return _brand if args.input is None else _batch
+
+
+def _print(data, *, omit=()):
+    if omit:
+        data = {k: v for k, v in data.items() if k not in omit}
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _exit_code(result):
+    return 2 if result["status"] == "needs_review" else 0
+
+
+def _takes_other_options(args):
+    """Opciones que ningún modo de export mixto admite, además de exigir el archivo."""
+    return not args.input or args.report or args.brand or args.limit is not None
+
+
+def _metrics(args):
+    _print(latest(ROOT / "runs", file=args.input))
+    return 0
+
+
+def _review_export(args):
+    if (_takes_other_options(args) or args.refresh or args.retry_review
+            or args.pilot_size is not None or args.pilot_manifest is not None
+            or (args.slug is not None and args.product_number is not None)):
+        raise ValueError("Revisión requiere --input y selección opcional por --slug o --product-number")
+    selection = {"slug": args.slug, "product_number": args.product_number, "mapping": args.fields}
+    if args.decision:
+        if not args.fingerprint or (args.slug is None and args.product_number is None):
+            raise ValueError("Una decisión requiere producto y --fingerprint de la propuesta leída")
+        _print(decide(args.input, ROOT / "runs", decision=DECISIONS[args.decision], fingerprint=args.fingerprint,
+                      note=args.note, reviewer=args.reviewer, **selection))
+    else:
+        _print(review_case(args.input, ROOT / "runs", **selection))
+    return 0
+
+
+def _mixed_pilot(args):
+    if (_takes_other_options(args) or args.slug is not None or args.product_number is not None
+            or args.refresh or args.retry_review
+            or (args.prepare_mixed_pilot and args.pilot_manifest is not None)
+            or (args.run_mixed_pilot and (args.pilot_manifest is None or args.pilot_size is not None))):
+        raise ValueError("Preparar usa --input y --pilot-size opcional; "
+                         "ejecutar requiere --input y --pilot-manifest")
+    if args.prepare_mixed_pilot:
+        size = 12 if args.pilot_size is None else args.pilot_size
+        _print(prepare_pilot(args.input, ROOT / "runs", size=size, mapping=args.fields))
+        return 0
+    result = run_pilot(args.input, ROOT / "runs", args.pilot_manifest, mapping=args.fields)
+    _print(result, omit={"operations", "scope_results"})
+    return _exit_code(result)
+
+
+def _mixed_export(args):
+    selected = args.slug is not None or args.product_number is not None
+    if (_takes_other_options(args) or (args.slug is not None and args.product_number is not None)
+            or ((args.refresh or args.retry_review) and not args.investigate_export)
+            or (args.inspect_export and selected) or (args.investigate_export and not selected)):
+        raise ValueError("Investigar requiere --slug o --product-number; "
+                         "revalidar usa --refresh y reintentar --retry-review.")
+    if args.inspect_export:
+        _, info, folder = prepare(args.input, ROOT / "runs", args.fields)
+        _print(info, omit={"groups", "rules"})
+        print(folder / "inventario.json")
+        return 0
+    result = workflow(args.input, ROOT / "runs", slug=args.slug, product_number=args.product_number,
+                      investigate=args.investigate_export, mapping=args.fields,
+                      retry=args.retry_review, refresh=args.refresh)
+    _print(result, omit={"operations"})
+    print(Path(result["csv"]).parent / "plan.json")
+    return _exit_code(result)
+
+
+def _apply_report(args):
+    report = read_json(args.report)
+    if (not isinstance(report, dict) or report.get("status") != "confirmed"
+            or args.refresh or args.limit or args.brand):
+        raise ValueError("Use solo el XLSX, un informe confirmado y el mapa opcional.")
+    target = ROOT / "runs" / "exports" / ("report-" + digest([args.input.read_bytes().hex(), report])[:16])
+    target.mkdir(parents=True, exist_ok=True)
+    try:
+        rows = export_family(args.input, report, target / "prueba.csv", args.fields)
+    except (KeyError, TypeError, AttributeError, IndexError) as exc:
+        raise ValueError("Informe incompleto.") from exc
+    print(f"CSV de prueba con {rows} filas. Sin importación al PIM.")
+    print(target / "prueba.csv")
+    return 0
+
+
+def _single_trial(args):
+    if args.limit not in (None, 1):
+        raise ValueError("El ensayo XLSX solo admite un producto.")
+    report = trial(args.input, args.brand, ROOT / "runs", Codex(), refresh=args.refresh, gap=args.gap,
+                   export=lambda report, target: export_family(args.input, report, target, args.fields))
+    _print(report)
+    return 2 if report["status"] == "review" else 0
+
+
+def _brand(args):
+    if args.limit is not None:
+        raise ValueError("El límite requiere un archivo de entrada.")
+    report = inspect_brand(args.brand, Codex(), ROOT / "runs")
+    _print(report)
+    return 0 if report["status"] == "approved" else 2
+
+
+def _batch(args):
+    demo = args.input.resolve() == (DEMO / "products.csv").resolve()
+    if demo:
+        products = sample(args.input, args.brand, args.limit)
+        with Browser(FIXTURES, fixtures=FIXTURES, pause=0) as browser:
+            result = run(products, demo_sources, browser, simulated, ROOT / "runs", demo_revision())
+    else:
+        result = pilot(args.input, args.brand, args.limit)
     mode = "PRUEBA FICTICIA" if demo else "PILOTO LOCAL"
     print(f"{mode} | Sin importación al PIM | {sum(map(len, result['groups'].values()))} productos")
     for key, label in (("confirmed", "Con variantes"), ("single", "Configuración única"),
