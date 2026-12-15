@@ -5,7 +5,7 @@ from variants_research.review import decision
 
 def business_records(path):
     """Las pruebas de conservación comparan datos del catálogo, sin la nueva metadata Status."""
-    return read_table(path).drop(columns="Status", errors="ignore").to_dict("records")
+    return read_table(path).drop(columns=["Status", "Status Detail"], errors="ignore").to_dict("records")
 
 
 def row(**values):

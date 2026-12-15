@@ -5,10 +5,12 @@ from copy import copy
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.utils import get_column_letter
 
-from ..storage import atomic_json
+from ..storage import atomic_json, read_json
 from .actions import plan_actions
 from .options import apply_names, name_changes, pending_names
+from .outcomes import apply_outcomes
 from .status import apply_review
 from .tables import IDS, proposal_table, read_table, write_verified_csv
 
@@ -17,7 +19,15 @@ NOTICE = ("Plan de acciones de prueba. Action vacía indica investigación pendi
 
 
 def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=None):
-    output, changes, operations = plan_actions(frame, info, apply_names(reports, folder), target_slug=target_slug, target_slugs=target_slugs)
+    """Reconstruye la propuesta con todo lo analizado hasta ahora, no solo con la selección actual."""
+    if target_slug is not None and target_slugs is not None:
+        raise ValueError("Seleccione un producto o una muestra, no ambos")
+    selection = [target_slug] if target_slug is not None else target_slugs
+    previous = read_json(folder / "plan.json", {}).get("explored_slugs", [])
+    explored = list(dict.fromkeys([*previous, *(selection or [])]))
+    output, changes, operations = plan_actions(frame, info, apply_names(reports, folder),
+                                               target_slugs=explored if selection else selection, prefer=explored)
+    apply_outcomes(output, changes, operations, info, folder)
     output, changes, operations, ledger, cases = apply_review(frame, info, output, changes, operations, folder)
     for number, change in enumerate(changes, 2):
         change["output_row"] = number
@@ -37,7 +47,7 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
                "review": sum(not op["fully_researched"] for op in operations),
                "status": "needs_review" if incomplete else "completed",
                "requested_slug": target_slug, "requested_result": requested, "csv": str(target), "xlsx": str(excel),
-               "requested_slugs": target_slugs, "scope_results": scope_results,
+               "explored_slugs": explored, "requested_slugs": target_slugs, "scope_results": scope_results,
                "action_counts": dict(Counter(table["Action"])), "import_ready": False,
                "status_counts": ledger["counts"], "status_file": str(folder / "status.json"),
                "option_names": {"pending": len(pending_names(info, folder, reports, ledger["products"])),
@@ -89,6 +99,7 @@ def write_excel(table, lineage, info, target):
                     cell.number_format = "@"
                 if original is not None and source_index is not None:
                     cell._style = copy(original.cell(source_index + 2, column)._style)
+        sheet.column_dimensions[get_column_letter(table.columns.get_loc("Status Detail") + 1)].width = 70
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
         book.save(target)

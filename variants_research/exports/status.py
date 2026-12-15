@@ -5,9 +5,11 @@ from pathlib import Path
 from ..catalog import digest
 from ..storage import atomic_json, read_json
 from .actions import MISSING_EVIDENCE, validate_plan
+from .outcomes import STATUSES, case_detail
 
 LABELS = {"pending": "Pendiente", "researching": "Investigando", "researched": "Investigado · falta revisión",
-          "needs_review": "Requiere revisión", "validated": "Validado", "rejected": "Rechazado"}
+          "needs_review": "Requiere revisión", "no_variants": "Sin variantes publicadas",
+          "not_found": "No encontrado en la web oficial", "validated": "Validado", "rejected": "Rechazado"}
 REVIEWED = {"validated", "rejected"}
 
 
@@ -101,16 +103,19 @@ def _case(slugs, source, groups, proposals, operations, journal, scope):
                 and all(op["status"] == "proposed" and op["fully_researched"] for op in operations))
     reason = "; ".join(sorted({op.get("reason", "") for op in operations} - {""}))
     failures = sorted({attempt.get("reason", "") for attempt in attempts
-                       if attempt.get("status") not in {"confirmed", "single"}} - {""})
+                       if attempt.get("status") not in {"confirmed", "single", "no_variants"}} - {""})
     if failures:
         reason += "; " + "; ".join(failures)
     flagged = (attempts or any(group["issues"] for group in groups)
                or any(op["status"] == "proposed" for op in operations)
                or (reason and not reason.startswith(MISSING_EVIDENCE)))
-    return {"id": digest(sorted(slugs))[:16], "slugs": slugs,
+    outcome = operations[0].get("outcome", "") if len(slugs) == 1 else ""
+    status = STATUSES.get(outcome, "researched" if complete else "needs_review" if flagged else "pending")
+    return {"id": digest(sorted(slugs))[:16], "slugs": slugs, "outcome": outcome,
+            "detail": operations[0].get("detail", "") if len(slugs) == 1 else "",
             "fingerprint": digest([*scope, sorted(slugs), before, proposals, digests, operations]),
             "can_validate": complete,
-            "Status": "researched" if complete else "needs_review" if flagged else "pending",
+            "Status": status,
             "reason": reason, "source_rows": [i + 2 for i in indexes], "before": before,
             "proposed": proposals, "evidence": proof, "attempts": attempts,
             "action_counts": dict(Counter(row["Action"] for row in proposals))}
@@ -136,7 +141,7 @@ def apply_review(frame, info, output, lineage, operations, folder):
     validate_plan(source, effective, origins, info)
     products = {group["slug"]: _product_status(group, cases[group_case[group["slug"]]]) for group in info["groups"]}
     for row, origin, owner in zip(effective, origins, kept_owners, strict=True):
-        row["Status"] = products[owner]["Status"]
+        row["Status"], row["Status Detail"] = products[owner]["Status"], products[owner]["detail"]
         origin["after"] = row
     for op in operations:
         op.update({key: products[op["slug"]][key] for key in ("Status", "case_id")})
@@ -163,7 +168,8 @@ def _apply_decisions(cases, latest):
 
 def _product_status(group, case):
     product = {"Status": case["Status"], "case_id": case["id"], "fingerprint": case["fingerprint"],
-               "reason": case["reason"], "title": group["title"], "kind": group["kind"], "brand": group["brand"]}
+               "reason": case["reason"], "title": group["title"], "kind": group["kind"], "brand": group["brand"],
+               "outcome": case["outcome"], "detail": case_detail(case)}
     if case.get("review") and case["Status"] in REVIEWED:
         product.update(reviewed_at=case["review"]["at"], reviewer=case["review"]["reviewer"])
     return product

@@ -2,27 +2,17 @@
 from pathlib import Path
 
 from ..policy import normalize
+from ..research.local import NO_VARIANTS, NOT_FOUND
 from ..storage import read_json
 from .options import VAGUE
-from .workflow import AWAITING
+from .outcomes import AWAITING, explain
 
-# Motivo técnico -> (explicación, si Codex puede resolverlo).
-REASONS = {
-    "Sin combinaciones estructuradas verificables": (
-        "Su ficha oficial no muestra opciones para elegir. Puede ser un producto único, "
-        "pero la web no lo confirma.", False),
-    "Falta un nombre o valor individual de opción": (
-        "Su ficha sí tiene variantes, pero alguna opción trae un valor compuesto (como A/B) "
-        "que las reglas actuales no aceptan.", False),
-    "Resultados ausentes o ambiguos para la referencia": (
-        "El buscador de la web oficial no dio un resultado claro para su referencia.", False),
-    "Una sola referencia no prueba una configuración única": (
-        "La web solo muestra esta referencia y no dice si existen otras variantes.", False),
-    "Las fichas separadas por modelo requieren interpretación": (
-        "Las variantes están en páginas separadas y hay que interpretar si son del mismo producto.", True),
-    "Codex debe localizar primero el sitio oficial de la marca": (
-        "Todavía no se ha localizado la web oficial de la marca.", True),
-    "Falta evidencia confirmada": ("Todavía no se ha investigado.", False),
+# Resultado -> (línea del total, título de su lista).
+GROUPS = {
+    NO_VARIANTS: ("= {} con ficha oficial, sin variantes publicadas",
+                  "CON FICHA OFICIAL, SIN VARIANTES PUBLICADAS (se conservan como están)"),
+    NOT_FOUND: ("✖ {} no encontrados en la web oficial", "NO ENCONTRADOS EN LA WEB OFICIAL (no se cambia nada)"),
+    "": ("○ {} por revisar", "POR REVISAR (no se cambia nada en ellos)"),
 }
 
 
@@ -34,29 +24,29 @@ def summary_lines(plan):
     awaiting = {item["slug"]: item["reason"] for item in read_json(folder / AWAITING, {}).values()}
     scope = plan.get("requested_slugs") or ([plan["requested_slug"]] if plan.get("requested_slug") else [])
     selected = scope or [slug for slug, product in products.items() if product["Status"] != "pending"]
-    solved = [slug for slug in selected if cases[products[slug]["case_id"]]["can_validate"]]
-    unsolved = [slug for slug in selected if slug not in solved]
+    groups = {outcome: [slug for slug in selected if products[slug].get("outcome") == outcome]
+              for outcome in (NO_VARIANTS, NOT_FOUND)}
+    solved = [slug for slug in selected if cases[products[slug]["case_id"]]["can_validate"]
+              and slug not in groups[NO_VARIANTS]]
+    groups[""] = [slug for slug in selected if slug not in {*solved, *groups[NO_VARIANTS], *groups[NOT_FOUND]}]
     solved_cases = list({products[slug]["case_id"]: cases[products[slug]["case_id"]] for slug in solved}.values())
-    unsolved_reasons = {slug: explain(awaiting.get(slug) or products[slug]["reason"]) for slug in unsolved}
+    helped = sum(explain(awaiting.get(slug) or products[slug]["reason"])[1] for slug in groups[""])
+    waiting = sum(products[slug]["Status"] == NO_VARIANTS for slug in groups[NO_VARIANTS])
     names = plan.get("option_names", {"pending": 0, "changed": []})
     return [
-        *_header(plan, scope, solved, unsolved),
+        *_header(plan, scope, solved, groups),
         *_solved(solved_cases),
         *_renamed(names["changed"]),
-        *_unsolved(unsolved_reasons, products),
+        *_unsolved(groups, products),
         *_changes(solved_cases),
-        *_next_step(solved_cases, unsolved_reasons, names["pending"]),
+        *_next_step(solved_cases, groups, names["pending"], helped, waiting),
         "", "  ARCHIVO PARA REVISAR", f"  {plan['xlsx']}",
+        f"  Reúne los {len(plan.get('explored_slugs') or selected)} productos analizados hasta ahora. "
+        "La columna Status Detail explica cada uno.",
     ]
 
 
-def explain(reason):
-    """Explicación llana y si Codex ayudaría; un motivo desconocido se muestra tal cual."""
-    return next((text for technical, text in REASONS.items() if technical in reason),
-                (reason or "Sin motivo registrado.", False))
-
-
-def _header(plan, scope, solved, unsolved):
+def _header(plan, scope, solved, groups):
     lines = ["", "  RESUMEN", "  " + "─" * 60]
     metrics = plan.get("metrics")
     if metrics and "elapsed_seconds" in metrics:
@@ -65,10 +55,10 @@ def _header(plan, scope, solved, unsolved):
         requests = counts.get("ai_request_started", 0)
         lines.append(f"  Duró {minutes} min {seconds} s · {counts.get('page_visit_started', 0)} páginas visitadas · "
                      + (f"{requests} consultas a Codex" if requests else "no usó cuota de Codex"))
-    total = len(solved) + len(unsolved)
+    total = len(solved) + sum(map(len, groups.values()))
     lines += [f"  Productos {'analizados' if scope else 'con avances'}: {total}",
               f"    ✔ {len(solved)} con variantes demostradas en la web oficial",
-              f"    ○ {len(unsolved)} sin resolver"]
+              *("    " + GROUPS[outcome][0].format(len(slugs)) for outcome, slugs in groups.items() if slugs)]
     return lines
 
 
@@ -128,16 +118,20 @@ def _options(row):
                      for i in (1, 2, 3) if row[f"Option {i} Name"])
 
 
-def _unsolved(reasons, products):
-    if not reasons:
-        return []
-    lines = ["", "  SIN RESOLVER (no se cambia nada en ellos)"]
-    grouped = {}
-    for slug, (text, _) in reasons.items():
-        grouped.setdefault(text, []).append(slug)
-    for text, slugs in grouped.items():
-        lines.append(f"  {text}")
-        lines += [f"    - {_short(products[slug]['title'])}" for slug in slugs]
+def _unsolved(groups, products):
+    lines = []
+    for outcome, slugs in groups.items():
+        if not slugs:
+            continue
+        lines += ["", "  " + GROUPS[outcome][1]]
+        reasons = {}
+        for slug in slugs:
+            # El enlace de cada producto está en el archivo; aquí solo se agrupa por motivo.
+            text = products[slug].get("detail", "").split(" https://")[0] or explain(products[slug]["reason"])[0]
+            reasons.setdefault(text, []).append(slug)
+        for text, members in reasons.items():
+            lines.append(f"  {text}")
+            lines += [f"    - {_short(products[slug]['title'])}" for slug in members]
     return lines
 
 
@@ -155,19 +149,21 @@ def _changes(cases):
             + (f" ({without_sku} sin SKU asignado)" if without_sku else "")]
 
 
-def _next_step(cases, reasons, names):
+def _next_step(cases, groups, names, helped, waiting):
     lines = ["", "  QUÉ HACER AHORA"]
     if names:
         lines.append(f"    Pulsa 2 para que Codex revise los nombres de opción de {names} "
                      + ("grupos" if names > 1 else "grupo") + " antes de aprobar (usa cuota).")
     if any(case["Status"] == "researched" for case in cases):
         lines.append("    Pulsa 3 en el portal para revisar y aprobar o rechazar cada grupo.")
-    helped = sum(helps for _, helps in reasons.values())
+    if waiting:
+        lines.append(f"    Pulsa 3 y luego s para aprobar juntos los productos sin variantes publicadas ({waiting}).")
+    if groups[NOT_FOUND]:
+        lines.append(f"    Comprueba la referencia de los no encontrados ({len(groups[NOT_FOUND])}): Codex no los resolvería.")
     if helped:
         lines.append(f"    Pulsa 2 para que Codex intente resolver {helped} (usa cuota).")
-    if len(reasons) > helped:
-        lines.append(f"    {len(reasons) - helped} sin resolver necesitan revisión tuya o una mejora del programa; "
-                     "Codex no los resolvería.")
+    if len(groups[""]) > helped:
+        lines.append(f"    {len(groups['']) - helped} por revisar necesitan una decisión tuya o una mejora del programa.")
     return lines if len(lines) > 2 else [*lines, "    No queda nada pendiente en este alcance."]
 
 

@@ -18,7 +18,7 @@ from ..telemetry import Run, count
 from .browser import Browser
 from .discovery import discover, saved_site
 from .indexed import candidates, indexed
-from .local import LocalReviewer, NeedsAI
+from .local import NO_VARIANTS, NOT_FOUND, LocalReviewer, NeedsAI, Unresolved
 from .sources import allowed, structured
 
 
@@ -223,6 +223,15 @@ def analyze(doc, brand="", host=""):
     return info, records
 
 
+def _found_links(links, url):
+    if not links:
+        raise Unresolved("Sin resultados en el buscador oficial para la referencia.", NOT_FOUND, url)
+    if len(links) > 2:
+        raise Unresolved("Varios resultados en el buscador oficial y ninguno identificado con la referencia.",
+                         NOT_FOUND, url)
+    return list(links)
+
+
 def research(reader, site, item, engine, report):
     brand, part = item["Brands"], item["Part Numbers"]
     catalog, sample, product_links = inspect(reader, site, brand)
@@ -236,14 +245,12 @@ def research(reader, site, item, engine, report):
         raise ValueError("No hay formulario de búsqueda compatible.")
     results = reader.get(url)
     single = results.select_one('meta[property="og:type"][content="product"]')
-    links = [reader.final_url] if single else listings(results, url)
-    if not 1 <= len(links) <= 2:
-        raise ValueError("Resultados ausentes o ambiguos para la referencia.")
-    facts = []
-    targets = list(links)
+    targets, facts = _found_links([reader.final_url] if single else listings(results, url), url), []
     for i, link in enumerate(targets):
         detail, rows = analyze(results if single and not i else reader.get(link), brand, host)
         report.setdefault("details", []).append(detail)
+        if not rows and part in detail["references"] and not detail["controls"]:
+            raise Unresolved("La ficha oficial de la referencia no publica opciones.", NO_VARIANTS, link)
         if not rows or len(rows) > 50:
             raise ValueError("Sin combinaciones estructuradas verificables.")
         for j, row in enumerate(rows):
@@ -282,6 +289,14 @@ def research(reader, site, item, engine, report):
     return [output_row(item["SKU"], model, ref, options) for ref, options in rows]
 
 
+def _accept_local(report):
+    """Sin IA solo se guarda lo que la web oficial respondió por sí misma."""
+    if report["status"] not in {"confirmed", NO_VARIANTS}:
+        raise NeedsAI(report.get("reason") or report.get("error", "Sin evidencia suficiente"),
+                      report.get("outcome", ""), report.get("page", ""))
+    report["reviewer"] = LocalReviewer.version
+
+
 def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export=None):
     item = read_one(path) if item is None else item
     if brand and normalize(brand) != normalize(item["Brands"]):
@@ -304,8 +319,10 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export
                 try:
                     rows = research(reader, site, item, engine, report)
                 except ValueError as exc:
-                    report["reason"] = str(exc)
-                    if "sample" in report and not local:
+                    report.update(reason=str(exc), outcome=getattr(exc, "outcome", ""), page=getattr(exc, "page", ""))
+                    if report["outcome"] == NO_VARIANTS:
+                        report["status"] = NO_VARIANTS  # La ficha ya respondió: la IA no aportaría nada.
+                    elif "sample" in report and not local:
                         data = indexed(engine, db, site["catalog"], item["Part Numbers"])
                         if data:
                             report["indexed_only"] = data
@@ -319,9 +336,7 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export
         except (RuntimeError, ValueError) as exc:
             report["error"] = str(exc)
         if local:
-            if report["status"] != "confirmed":
-                raise NeedsAI(report.get("reason") or report.get("error", "Sin evidencia suficiente"))
-            report["reviewer"] = LocalReviewer.version
+            _accept_local(report)
         report["rows"] = len(rows)
         if export:
             try:

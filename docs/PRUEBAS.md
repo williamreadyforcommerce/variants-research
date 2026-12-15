@@ -1,5 +1,9 @@
 # Registro de pruebas de Apollo
 
+## Segunda muestra real y reglas v1.8 · 0.2.15
+
+La segunda muestra visitó 32 páginas en 4 min 9 s, sin caché previa, bloqueos ni cuota. Las dos muestras se volvieron a evaluar en una copia, con las páginas ya descargadas y sin red: de 24 productos, 9 tienen variantes demostradas, 9 tienen ficha sin opciones, 5 no se encontraron y 1 tiene fichas separadas. Los 251 restantes del archivo, descontados los singles que se reúnen en esas familias, figuran como «Aún no investigado». No se pierde ni duplica ningún SKU.
+
 ## Ensayo de las reglas v1.7 · 0.2.14
 
 Los 12 productos de la muestra se ensayaron sobre una copia, con las páginas guardadas y sin red ni Codex. Siete productos quedaron con variantes demostradas, incluido Hatch Trim kit con 29, y cinco sin resolver. Las 11 variantes de Circuit Breaker y ANL Fuse que ya existían se actualizan en su fila; no hay ningún Delete con alta en el mismo parent, ni SKU perdidos o duplicados. Cinco grupos creados desde un single toman el nombre oficial. La revisión de nombres de opción se probó con respuestas ficticias: la propuesta real de Codex sigue sin probar.

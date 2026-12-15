@@ -12,8 +12,9 @@ from ..catalog import digest, local_sample
 from ..exports.evidence import evidence_reports
 from ..exports.families import apply_evidence, read_export
 from ..exports.inventory import MAX_REFERENCES, child_indexes, pilot_candidates
+from ..exports.outcomes import AWAITING
 from ..exports.pilot import FINISHED, NEEDS_AI
-from ..exports.workflow import AWAITING, inspect_local
+from ..exports.workflow import inspect_local
 from ..paths import PROJECT, cache_dir, evidence_dir, evidence_files
 from ..research.trial import read_one
 from ..review import validate
@@ -339,7 +340,7 @@ class _Snapshot:
                          input=source, slug=slug, retry=True)
         awaiting = read_json(folder / AWAITING, {})
         waiting = [g for g in info["groups"] if g["eligible"] and len(g["references"]) <= MAX_REFERENCES
-                   and products.get(g["slug"], {}).get("Status") not in {"validated", "rejected", "researched"}]
+                   and products.get(g["slug"], {}).get("Status") not in {"validated", "rejected", "researched", "no_variants", "not_found"}]
         for key, label, tried, details in (
             ("investigate_export", "Investigar el siguiente producto/familia pendiente del archivo {} "
              "(un producto por paso)", progress, {}),

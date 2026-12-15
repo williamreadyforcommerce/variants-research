@@ -16,12 +16,12 @@ from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
 from .evidence import evidence_reports
 from .inventory import MAX_REFERENCES, child_indexes, inventory, select_slug
+from .outcomes import AWAITING
 from .proposal import reconcile, save_metrics
 from .status import REVIEWED, initial_status, mark_researching
 from .tables import field_roles, read_table
 
-AWAITING = "pendientes_ia.json"  # referencias que la revisión local no pudo demostrar
-VERSION = "mixed-export-actions-3"
+VERSION = "mixed-export-actions-4"
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +106,8 @@ def _keep_pending(folder, journal, key, previous, slug, reason):
     mark_researching(folder, slug, status="pending", reason=f"Sin demostrar todavía: {reason}")
     if isinstance(reason, NeedsAI):
         path = folder / AWAITING
-        atomic_json(path, {**read_json(path, {}), key: {"slug": slug, "reason": str(reason)}})
+        atomic_json(path, {**read_json(path, {}), key: {"slug": slug, "reason": str(reason), "outcome": reason.outcome,
+                                                     "page": reason.page}})
 
 
 def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
@@ -147,7 +148,7 @@ def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
                 raise
             logger.info("Referencia %s sin demostrar: %s", row["Part Numbers"], pause)
             count("references_left_for_ai")
-            awaiting.append({"reference": row["Part Numbers"], "reason": str(pause)})
+            awaiting.append({"reference": row["Part Numbers"], "reason": str(pause), "outcome": pause.outcome})
             continue
         except BaseException as error:
             name = type(error).__name__
@@ -160,6 +161,7 @@ def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
                 logger.warning("No se pudo regenerar la copia; el intento interrumpido permanece registrado.")
             raise
         journal[key].update(status=report["status"], reason=report.get("reason") or report.get("error", ""),
+                            outcome=report.get("outcome", ""), page=report.get("page", ""),
                             report=str(evidence_dir(root, digest(item)[:16]) / "informe.json"))
         atomic_json(journal_path, journal)
         reports = evidence_reports(root)

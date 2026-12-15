@@ -6,7 +6,20 @@
 
 ## Estado al 15 de diciembre de 2026
 
-Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. La fase 5 cuenta con lector mixto y reconstrucción trazable. Lewmar contiene 393 filas: 276 singles, 24 parents y 93 hijas (300 productos de origen). La directriz vigente declara todos los exports sin optimizar ni investigar; no se requiere una etiqueta del PIM. Solo el Status persistido por el programa acredita avance. La versión 0.2.8 incorpora medición de corridas y revisión guiada, con validación/rechazo por propuesta exacta. La muestra fija de 12 productos está preparada; falta ejecutar y auditar su investigación real. La regla de SKU nuevos y la aceptación del contrato PIM siguen pendientes. Separaciones y traslados entre parents tienen pruebas sintéticas, pendientes de auditoría real.
+**Punto actual: etapa 08, auditoría del piloto.** El motor, el lector del export y la marca están listos (etapas 01 a 06, salvo contrastar la cobertura del catálogo). Lewmar contiene 393 filas y 300 productos de origen.
+
+- Muestra 1: 12 productos, 7 con variantes demostradas y 5 sin resolver. Falta revisar los nombres de opción y aprobar o rechazar cada grupo.
+- Muestra 2: 12 productos distintos y sin caché, 2 con variantes demostradas y 10 sin resolver, con 32 visitas en 4 min 9 s y sin bloqueos.
+- Cobertura medida: el sitio oficial tiene ficha para 19 de los 24 productos. De los 15 sin variantes demostradas, 9 tienen ficha sin opciones, 1 tiene fichas separadas y 5 no aparecen con claridad en el buscador.
+- Ningún producto está validado todavía: solo una decisión explícita del responsable lo acredita.
+
+**Orden de lo que sigue.**
+
+1. Repetir ambas muestras con las reglas v1.8 en una sola propuesta.
+2. Revisar los nombres de opción con Codex y auditar cada grupo.
+3. Mejorar la búsqueda de las referencias que no aparecen.
+4. Optimizar qué hace la IA y qué puede trabajar en simultáneo.
+5. Procesar el resto de Lewmar por bloques, simplificar el portal y cerrar la versión.
 
 ## Secuencia y responsables
 
@@ -50,12 +63,18 @@ Las fases 1 a 4 tienen el motor y sus ensayos controlados completados. La fase 5
 - [x] Registrar el antes completo del single y comprobar integridad de identificadores, retail, orden y correspondencia con su primera hija.
 - [x] Preparar un manifiesto técnico estable de 10–20 productos, incluyendo singles/parents y mostrando el número de referencias existentes; sin consultas externas durante la preparación.
 - [x] Ejecutar/reanudar la muestra desde CLI/portal conservando progreso por producto, reutilizando evidencia y reconstruyendo la propuesta de toda la muestra sin ampliar las consultas al lote completo.
-- [x] Ejecutar la muestra real de Lewmar sin IA: 12 productos, 6 con variantes demostradas y 6 sin resolver. Las 50 variantes propuestas coinciden con las fichas oficiales guardadas.
-- [ ] Auditar la muestra real: aprobar o rechazar los 6 grupos y decidir sobre los 6 sin resolver.
+- [x] Ejecutar la primera muestra real de Lewmar sin IA: 12 productos, 7 con variantes demostradas y 5 sin resolver con las reglas v1.7.
+- [x] Ejecutar la segunda muestra, con 12 productos distintos y sin caché: 2 con variantes demostradas y 10 sin resolver.
+- [ ] Auditar ambas muestras: aprobar o rechazar cada grupo y decidir sobre los productos sin resolver.
+- [x] Reglas v1.8 (0.2.15): distinguir `no_variants`, `not_found` y sin investigar, con su explicación y enlace en la columna Status Detail y en el resumen.
+- [x] Acumular en la misma propuesta los resultados de todas las muestras del archivo.
+- [x] Aprobar en grupo los productos con ficha oficial y sin variantes publicadas.
+- [ ] Interpretar variantes publicadas en fichas separadas sin selector (GRP Tube): el lector todavía no extrae sus atributos.
 - [x] Admitir valores como `20 LP/MP` cuando el selector oficial los trata como uno solo (Hatch Trim kit, 29 variantes).
 - [x] Reglas v1.7 (0.2.14): actualizar en su propia fila, con New Product y sin Delete, la variante que sigue en el mismo parent.
 - [x] Título general sin IA para un grupo creado desde un single: `Marca - nombre oficial` cuando el título solo describe una variante.
-- [x] Revisar con Codex los nombres de opción poco claros después de extraer las variantes, sin tocar valores.
+- [x] Implementar la revisión con Codex de los nombres de opción poco claros, sin tocar valores.
+- [ ] Comprobar esa revisión con respuestas reales de Codex.
 - [ ] Completar códigos de barras de variantes existentes: las fichas de Lewmar no los publican; falta definir la fuente.
 
 ### Status, medición y revisión guiada (0.2.8)
@@ -92,7 +111,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 | 60–70 | Marca, muestra y adaptación al sitio | Export declarado sin investigar y estructura elegible | Ambos |
 | 70–75 | Contrato del CSV | Plantilla aceptada y reglas de SKU | Ambos |
 | 75–85 | Piloto revisado de 10 a 20 productos | Preparación del archivo y fuentes | Ambos |
-| 85–95 | Lote completo de una marca | Piloto y formato aprobados | Ambos |
+| 85–88 | Comportamiento y trabajo simultáneo de la IA | Piloto auditado y consumo medido | Desarrollo |
+| 88–95 | Lote completo de una marca | Piloto y formato aprobados | Ambos |
 | 95–98 | Portal de terminal simplificado | Experiencia del piloto y del lote | Desarrollo |
 | 98–100 | Versión reproducible y cierre | Conciliación y validación final | Ambos |
 
@@ -154,7 +174,10 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - [x] Contar productos de origen por marca: Lewmar, 300 por Slug. Todos los exports se declaran sin optimizar ni investigar; el avance se consulta solo en Status del programa.
 - [x] Trabajar con la marca del export indicado por el responsable. Lewmar cumple el tamaño inicial de 200–400 productos; la preferencia inicial por marcas menos conocidas no impide procesar el archivo elegido.
 - [x] Conservar muestra técnica fija de 12 productos de origen, 10 singles y 2 parents. La distribución por resultados (variantes, singles demostrados, conflictos y acceso difícil) se comprobará al investigar, sin inventar etiquetas previas.
-- [ ] Contrastar el dominio descubierto automáticamente y la cobertura del catálogo para la primera marca del PIM. Si la fuente exige PDF o selectores dinámicos, adaptar y probar el lector antes de ejecutar el piloto. Preparar una referencia de control manual.
+- [x] Medir la cobertura con las dos muestras: 19 de 24 productos tienen ficha en el sitio oficial. No bloquea el avance.
+- [ ] Mejorar la búsqueda de los 5 restantes: referencias con sufijo `LEW`, conjuntos de cadena y cabo, y resultados con varias coincidencias. Comprobar cada cambio contra la ficha, sin adivinar referencias.
+- [x] El responsable confirmó `lewmar.com` como sitio oficial de Lewmar.
+- [ ] Contrastar a mano una referencia de control.
 
 **Se avanza cuando** se reconoce la estructura del export y se ha contrastado la cobertura oficial de la marca. La entrada se declara sin investigar; solo Status del programa acredita validación posterior. La selección queda fijada y vinculada a la huella de su archivo.
 
@@ -162,12 +185,11 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 - [x] Reproducir con pandas el esquema observado del export de familias. Probar conversión de single, incorporación de una hija y repetición sin duplicados. La muestra acredita la estructura del export y deja pendiente validar la importación.
 
-- [ ] Obtener un CSV aceptado por el PIM y, si existe, un ejemplo rechazado. Verificar versión, orden, encabezados, separador, codificación, BOM, saltos de línea, comillas, vacíos, unidades y caracteres especiales.
-- [ ] Documentar si el PIM espera filas de padre, hijo o ambas. Definir creación frente a actualización, asignación de SKU, dimensión máxima, identificadores únicos y manejo de combinaciones que ya existen.
-- [ ] Crear una prueba de referencia con datos ficticios equivalentes al contrato. Comparar cabecera, bytes relevantes, tipos, cantidad de filas, orden y preservación de identificadores al volver a leer.
-- [ ] Confirmar cómo validar el archivo sin importar productos. Si no existe un validador sin escritura, usar comparación local y revisión del responsable del catálogo.
+- [x] Formato confirmado por el responsable el 15 de diciembre de 2026: es el de `Variants_sample.xlsx` y no requiere cambios. La propuesta usa sus mismas 12 columnas en el mismo orden y añade `Action` y `Status`.
+- [ ] Preparar el archivo final solo con productos aprobados, sin `Status` y conservando `Action`.
+- [ ] Confirmar si el PIM asigna el SKU de las variantes nuevas; hoy salen vacíos.
 
-**Se avanza cuando** el responsable confirma formato y ejemplo. Hasta entonces usar únicamente un CSV de prueba. Nunca inventar SKU, precios, códigos de barras ni atributos exigidos.
+**Se avanza cuando** el archivo final conserva el formato confirmado y está resuelta la regla de SKU. Nunca inventar SKU, precios, códigos de barras ni atributos exigidos.
 
 ## 08. Ejecutar y auditar el piloto real
 
@@ -178,7 +200,21 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 **Se avanza cuando** hay cero falsos positivos, duplicados o filas sin evidencia, el 100 % de los productos tiene un estado explicado y la reanudación es reproducible. Revisar también cuántas variantes reales se omitieron. Cero filas exportadas no demuestra por sí solo que el método funciona.
 
-## 09. Procesar el lote completo
+## 09. Optimizar la IA y el trabajo simultáneo
+
+Hoy todo ocurre en secuencia: una página o una consulta a la vez. La IA solo interviene para localizar el sitio de una marca nueva, interpretar fichas separadas, buscar cuando falta un resultado y aclarar nombres de opción.
+
+- [ ] Medir con Codex real la duración, el acierto y el consumo de cada intervención.
+- [ ] Definir por escrito qué decide la IA, qué decide Python y cuándo no se consulta porque no aportaría nada.
+- [ ] Agrupar varios productos en una consulta cuando la respuesta se pueda validar por separado.
+- [ ] Permitir que la IA resuelva dudas mientras el script sigue leyendo fichas, sin detenerse mutuamente.
+- [ ] Evaluar dos consultas de IA simultáneas. Nunca abrir en paralelo páginas del mismo sitio: se mantiene la pausa de 6 segundos.
+- [ ] Fijar un límite de consultas por corrida y conservar el avance si se agota la cuota.
+- [ ] Comprobar que el resultado es idéntico en secuencia y en simultáneo.
+
+**Se avanza cuando** se conoce el consumo por producto y el trabajo simultáneo no cambia los resultados.
+
+## 10. Procesar el lote completo
 
 - [ ] Obtener conformidad con el piloto y la plantilla. Vincularla a export, marca, versión y configuración. Eliminar el límite solo para ese alcance. Una corrección que afecte las reglas devuelve el flujo al piloto.
 - [ ] Estimar duración a partir de consultas nuevas, latencia y pausas del piloto. Confirmar disponibilidad de la sesión y evitar comprometer una fecha sin mediciones.
@@ -187,7 +223,7 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 **Se avanza cuando** no hay productos sin contabilizar y ningún pendiente aparece en el archivo. Cada fila se puede rastrear y se ha descartado duplicar variantes del PIM.
 
-## 10. Simplificar el portal de la terminal
+## 11. Simplificar el portal de la terminal
 
 Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier persona pueda usarlo sin leer la guía.
 
@@ -202,7 +238,7 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 
 **Se avanza cuando** esa persona puede continuar los pendientes, revisar un resultado y localizar el archivo final sin ayuda.
 
-## 11. Publicar la versión y cerrar
+## 12. Publicar la versión y cerrar
 
 - [ ] Validar el único CSV final con el contrato vigente. Registrar cantidad de productos por estado, filas, huella del archivo, versión y fecha. Mantener SQLite y el CSV en almacenamiento local controlado.
 - [ ] Actualizar la guía con instalación, comando, diagnóstico, límites y cambios. Ejecutar las pruebas desde un clon limpio. Revisar el contenido del commit y comparar el identificador publicado con el local.
@@ -246,6 +282,7 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 - **0.2.12** · Investigación sin IA ni cuota, con Codex reservado para lo que no se puede demostrar localmente.
 - **0.2.13** · Primera muestra real ejecutada y resumen final en lenguaje llano.
 - **0.2.14** · Variantes corregidas en su fila, títulos generales y nombres de opción revisados por Codex.
+- **0.2.15** · Resultado explicado para cada producto, muestras acumuladas y aprobación en grupo.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

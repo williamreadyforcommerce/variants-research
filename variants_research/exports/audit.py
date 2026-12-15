@@ -3,6 +3,7 @@ import getpass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..research.local import NO_VARIANTS
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
 from .evidence import evidence_reports
@@ -56,6 +57,39 @@ def review_case(path, root, *, product_number=None, slug=None, mapping=None):
     return {**case, "facts": facts, "urls": sorted(links), "folder": str(folder)}
 
 
+def _save_decisions(folder, cases, decision, note, reviewer):
+    entries = [{"case_id": case["id"], "slugs": case["slugs"], "fingerprint": case["fingerprint"],
+                "decision": decision, "reviewer": reviewer or getpass.getuser(), "note": note[:2000],
+                "at": datetime.now(UTC).isoformat()} for case in cases]
+    reviews = load_reviews(folder)
+    reviews["latest"].update({entry["case_id"]: entry for entry in entries})
+    reviews["history"] += entries
+    atomic_json(folder / "reviews.json", reviews)
+    count("review_decisions", len(entries))
+    return entries
+
+
+def unchanged_products(path, root, *, mapping=None):
+    """Productos con ficha oficial sin opciones que esperan tu aprobación."""
+    _, folder, _ = refresh_plan(path, root, mapping)
+    products = read_json(folder / "status.json")["products"].values()
+    return [product for product in products if product["Status"] == NO_VARIANTS]
+
+
+def approve_unchanged(path, root, fingerprints, *, reviewer=None, mapping=None):
+    """Aprueba juntos los productos mostrados; ninguno si alguna propuesta cambió desde su lectura."""
+    with Run(root, "review_decision", file=Path(path).name):
+        current = {product["case_id"]: product["fingerprint"] for product in unchanged_products(path, root, mapping=mapping)}
+        if not fingerprints or any(current.get(case) != value for case, value in fingerprints.items()):
+            raise ValueError("La propuesta cambió desde su lectura; vuelva a revisarla")
+        _, _, folder = prepare(path, root, mapping)
+        cases = read_json(folder / "cases.json")
+        _save_decisions(folder, [cases[case] for case in fingerprints], "validated",
+                        "Sin variantes publicadas; aprobado en grupo", reviewer)
+        _, _, result = refresh_plan(path, root, mapping)
+    return result
+
+
 def decide(path, root, *, slug=None, product_number=None, decision, fingerprint, note="", reviewer=None, mapping=None):
     with Run(root, "review_decision", file=Path(path).name) as run:
         if decision not in {*REVIEWED, "pending"}:
@@ -67,15 +101,7 @@ def decide(path, root, *, slug=None, product_number=None, decision, fingerprint,
             raise ValueError("No se puede validar sin evidencia completa para todos los productos relacionados")
         if decision == "rejected" and not note.strip():
             raise ValueError("Indique el motivo del rechazo")
-        entry = {"case_id": case["id"], "slugs": case["slugs"], "fingerprint": fingerprint,
-                 "decision": decision, "reviewer": reviewer or getpass.getuser(), "note": note[:2000],
-                 "at": datetime.now(UTC).isoformat()}
-        folder = Path(case["folder"])
-        reviews = load_reviews(folder)
-        reviews["latest"][case["id"]] = entry
-        reviews["history"].append(entry)
-        atomic_json(folder / "reviews.json", reviews)
-        count("review_decisions")
+        entry, = _save_decisions(Path(case["folder"]), [case], decision, note, reviewer)
         _, _, result = refresh_plan(path, root, mapping)
     return {"decision": entry, "status_counts": result["status_counts"], "xlsx": result["xlsx"],
             "metrics": str(run.path)}

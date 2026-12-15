@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..codex import Codex
-from ..exports.audit import decide, review_case
+from ..exports.audit import approve_unchanged, decide, review_case, unchanged_products
 from ..exports.status import LABELS
 from ..exports.summary import summary_lines
 from ..paths import PROJECT, portal_dir
@@ -159,6 +159,9 @@ class Portal:
             selected = input("  Número global del producto a revisar (Enter vuelve) › ").strip()
             if not selected:
                 return "Revisión local cerrada; decisiones guardadas."
+            if selected.casefold() == "s":
+                self._approve_unchanged(path)
+                continue
             if not selected.isdigit() or not 1 <= int(selected) <= len(products):
                 self.ui.say("  Número de producto inválido.", "33")
                 continue
@@ -177,6 +180,21 @@ class Portal:
             except ValueError as error:
                 self.ui.say("  " + str(error), "33")
 
+    def _approve_unchanged(self, path):
+        """Muestra todos los productos afectados antes de pedir una única confirmación."""
+        pending = unchanged_products(path, self.root / "runs")
+        if not pending:
+            self.ui.say("  No hay productos sin variantes publicadas por aprobar.", "33")
+            return
+        self.ui.say("\n  Estos productos se conservan como están. Cada enlace es su ficha oficial.", "97")
+        for product in pending:
+            self.ui.say(f"  - {product['title']}\n    {product['detail']}", "90")
+        if input(f"  Escribe s para aprobar los {len(pending)} (Enter cancela) › ").strip().casefold() != "s":
+            return
+        result = approve_unchanged(path, self.root / "runs",
+                                   {product["case_id"]: product["fingerprint"] for product in pending})
+        self.ui.say("  Decisión guardada · " + str(result["status_counts"]), "32")
+
     def _decide(self, path, number, fingerprint, choice):
         note = input("  Motivo del rechazo › ").strip() if choice == "r" else "Revisión desde el portal"
         result = decide(path, self.root / "runs", product_number=number, decision=DECISIONS[choice],
@@ -189,6 +207,9 @@ class Portal:
         candidates = [(i, item) for i, item in numbered if item["Status"] in {"researched", "needs_review"}]
         for number, item in (candidates or numbered)[:20]:
             self.ui.say(f"  {number}. {item['title']} · {LABELS[item['Status']]}", "90")
+        unchanged = sum(item["Status"] == "no_variants" for _, item in numbered)
+        if unchanged:
+            self.ui.say(f"  [s] Aprobar juntos {unchanged} productos sin variantes publicadas", "36")
 
     def _show_case(self, case):
         self.ui.say("\n  Status: " + LABELS[case["Status"]], "97")

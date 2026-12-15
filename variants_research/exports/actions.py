@@ -9,6 +9,7 @@ from .tables import (
     ACTION_VALUES,
     IDS,
     OPTIONS,
+    REPORTED,
     SETTLED_ACTIONS,
     option_fields,
     role_columns,
@@ -19,12 +20,15 @@ from .tables import (
 MISSING_EVIDENCE = "Falta evidencia confirmada para las referencias existentes"
 
 
-def plan_actions(frame, info, reports, *, target_slug=None, target_slugs=None):
-    """Conserva una fila original por registro y crea filas distintas para cada alta."""
+def plan_actions(frame, info, reports, *, target_slug=None, target_slugs=None, prefer=()):
+    """Conserva una fila original por registro y crea filas distintas para cada alta.
+
+    `prefer` ordena los productos que deben seguir siendo el parent de su familia.
+    """
     if target_slug is not None and target_slugs is not None:
         raise ValueError("Seleccione un producto o una muestra, no ambos")
     selectors = [target_slug] if target_slug is not None else target_slugs
-    return ActionPlanner(frame, info, reports, selectors).build()
+    return ActionPlanner(frame, info, reports, selectors, prefer or selectors or ()).build()
 
 
 class ActionPlanner:
@@ -34,11 +38,11 @@ class ActionPlanner:
     generar filas y resumir operaciones. Cada fase solo lee lo que produjo la anterior.
     """
 
-    def __init__(self, frame, info, reports, selectors):
+    def __init__(self, frame, info, reports, selectors, prefer):
         self.frame = with_action(frame)
         self.source = self.frame.to_dict("records")
         self.roles, self.groups = info["field_roles"], info["groups"]
-        self.info, self.selectors = info, selectors
+        self.info, self.selectors, self.prefer = info, selectors, prefer
         self.by_slug = {g["slug"]: g for g in self.groups}
         self.row_group = {i: g for g in self.groups for i in g["indexes"]}
         self.ownership = defaultdict(list)  # (marca, referencia) -> filas de origen
@@ -143,7 +147,7 @@ class ActionPlanner:
             slug = group["slug"] if group["kind"] == "single" else self._provisional_slug(group, key)
             return {"slug": slug, "root_index": None, "template_index": index, "owners": owners}
         _check_options(family["variants"].values())
-        preferred = next((slug for slug in self.selectors or [] if slug in members), None)
+        preferred = next((slug for slug in self.prefer if slug in members), None)
         kinds = {kind: [g for g in map(self.by_slug.get, members) if g["kind"] == kind] for kind in ("single", "parent")}
         available = [g for g in kinds["parent"] if g["slug"] not in used_parents]
         # Un parent solo recibe la familia si todas sus referencias tienen evidencia.
@@ -430,15 +434,15 @@ def _check_originals(source, output, lineage, roles):
         originals[index] = row
         if origin.get("role") == "converted_parent":
             expected = {**source[index], **dict.fromkeys(movable, ""), "Action": "Re-Create"}
-            if (_without(row, "Status", "Title") != _without(expected, "Status", "Title")
+            if (_without(row, *REPORTED, "Title") != _without(expected, *REPORTED, "Title")
                     or not literal(row["Title"]) or not origin.get("conversion_evidence")):
                 raise ValueError("Conversión single a parent inválida o sin evidencia")
         elif origin.get("role") == "updated_child":
-            editable = ["Action", "Status", "Title", *OPTIONS]
+            editable = ["Action", *REPORTED, "Title", *OPTIONS]
             if (_without(row, *editable) != _without(source[index], *editable) or row["Action"] != "New Product"
                     or not origin.get("conversion_evidence")):
                 raise ValueError("Una fila original actualizada solo puede cambiar título y opciones, con evidencia")
-        elif any(row[column] != value for column, value in _without(source[index], "Action", "Status").items()):
+        elif any(row[column] != value for column, value in _without(source[index], "Action", *REPORTED).items()):
             raise ValueError("Una fila original fue modificada; solo puede cambiar Action")
     if len(originals) != len(source):
         raise ValueError("Cada fila original debe conservarse exactamente una vez")

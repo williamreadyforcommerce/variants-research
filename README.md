@@ -82,7 +82,7 @@ El programa investiga referencias en sitios oficiales y prepara familias de Apol
 
 ## Export mixto: singles, parents y reorganización sin pérdida
 
-La regla permanente está en `reglas/variantes.json`, versión 1.7. Todo export recibido se considera sin optimizar ni investigar. No se exige una etiqueta de optimización ni se toma un Status o Action del archivo como prueba de validación. Un export puede mezclar singles y parents con hijas. Su pertenencia por Slug se contrasta con evidencia oficial. El contrato de `Action` se valida en Python.
+La regla permanente está en `reglas/variantes.json`, versión 1.8. Todo export recibido se considera sin optimizar ni investigar. No se exige una etiqueta de optimización ni se toma un Status o Action del archivo como prueba de validación. Un export puede mezclar singles y parents con hijas. Su pertenencia por Slug se contrasta con evidencia oficial. El contrato de `Action` se valida en Python.
 
 - El propio single que se convierte en parent conserva su fila, Slug, Brands y campos de parent con `Re-Create`. Si su título contiene la referencia o un valor de una sola variante, pasa a `Marca - nombre oficial de la familia`; un título general se conserva. Se vacían sus identificadores, retail y opciones y se trasladan exactamente a una primera hija `New Product` inmediatamente debajo; las demás hijas nuevas van después. No queda una fila `Delete` del single convertido ni se crea otro parent debajo.
 - Un parent compatible conserva las hijas que no cambian con `No Change` y recibe las referencias nuevas con `New Product`. Una variante que sigue en el mismo parent y necesita una corrección se actualiza en su propia fila con `New Product`, conservando SKU, referencia y código de barras; el parent lleva `Re-Create`. Nunca se borra para volver a agregarla en el mismo parent.
@@ -137,9 +137,15 @@ La columna `Status` del Excel/CSV refleja `status.json`; un Status recibido en e
 | `pending` | Sin investigación suficiente ni intento pendiente de resolver |
 | `researching` | Investigación en curso |
 | `researched` | Evidencia procesada y propuesta técnica; falta revisión explícita |
+| `no_variants` | La ficha oficial tiene la referencia exacta y no publica opciones. Se conserva con `No Change`; no afirma que sea único y falta tu aprobación |
+| `not_found` | El buscador oficial no identifica la referencia. `Action` queda vacía |
 | `needs_review` | Conflicto, estructura ambigua o intento incompleto/interrumpido |
 | `validated` | Propuesta actual validada explícitamente y registrada |
 | `rejected` | Propuesta rechazada con motivo; sus cambios se retiran de la copia |
+
+La columna `Status Detail` explica el resultado de cada producto e incluye el enlace consultado; «Aún no investigado» identifica los que no se han buscado. La propuesta acumula todo lo analizado para el archivo, aunque el resumen muestre solo la última corrida.
+
+En la revisión del portal, `s` muestra todos los productos sin variantes publicadas y permite aprobarlos juntos.
 
 Una respuesta confirmed de Codex no produce validated. Reabrir una revisión quita la validación, pero conserva la evidencia para revisar de nuevo. La ejecución de una corrida puede terminar correctamente mientras los productos siguen researched; terminar no significa validar. Action describe operaciones propuestas al PIM y no certifica el estado de investigación.
 

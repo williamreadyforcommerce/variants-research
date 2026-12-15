@@ -1,9 +1,24 @@
 """Investigación sin IA: confirma solo lo que la propia ficha oficial demuestra."""
 from ..review import decision
 
+NO_VARIANTS = "no_variants"  # ficha oficial con la referencia exacta y sin opciones
+NOT_FOUND = "not_found"  # el buscador oficial no identifica la referencia
+
+
+class Unresolved(ValueError):
+    """La web oficial respondió y explica por qué no hay variantes demostradas."""
+
+    def __init__(self, reason, outcome, page):
+        super().__init__(reason)
+        self.outcome, self.page = outcome, page
+
 
 class NeedsAI(Exception):
     """La evidencia local no basta; el producto sigue pendiente para Codex."""
+
+    def __init__(self, reason, outcome="", page=""):
+        super().__init__(reason)
+        self.outcome, self.page = outcome, page
 
 
 class LocalReviewer:
