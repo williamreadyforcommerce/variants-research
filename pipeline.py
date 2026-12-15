@@ -13,7 +13,7 @@ from policy import FILE, load_rules
 from sources import Source
 from review import collect, validate
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS brand_validation (
   id INTEGER PRIMARY KEY, status TEXT NOT NULL, report TEXT NOT NULL,
@@ -65,6 +65,8 @@ def cached(db, kind, request, obtain, stats):
 
 
 def evaluate(db, product, sources, browser, reviewer, stats, trace, rules, site):
+    if not sources and browser.site.get("automatic"):
+        return "review", "El índice oficial no contiene enlaces identificables para el modelo", []
     if not sources or sources[0].kind != "official" or sources[0].stage != "detail":
         return "review", "Sin ficha oficial configurada", []
     if len({s.url for s in sources}) != len(sources) or len(sources) > 6:
@@ -94,6 +96,13 @@ def evaluate(db, product, sources, browser, reviewer, stats, trace, rules, site)
     while available:
         source = available.pop(chosen)
         page = visit(chosen, source)
+        if browser.site.get("automatic") and available and page["status"] == "ok":
+            # Contrastar todas las fichas candidatas antes de cerrar el grupo.
+            model_checked = True
+            for key in list(available):
+                sibling = visit(key, available.pop(key))
+                if sibling["status"] != "ok":
+                    return "review", "Fichas del modelo incompletas (" + sibling["status"] + ")", []
         if source.stage == "search" and page["status"] == "ok":
             # Una solicitud de investigación por modelo abarca los resultados autorizados.
             # Se revisa el conjunto antes de que una respuesta parcial pueda cerrar el grupo.
@@ -183,6 +192,10 @@ def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None
                 raise ValueError(f"Marca en revisión. {report['reason']} Registro en {folder / 'estado.sqlite3'}")
         site = {key: report[key] for key in ("brand", "status", "methods", "options")}
         site["formats"] = sorted({layout["format"] for p in report["samples"] for layout in p["layouts"]})
+        if browser.site.get("automatic"):
+            from discovery import product_plan
+            plans = [product_plan(p, browser.site, report["index"]) for p in products]
+            browser.urls.update(s.url for plan in plans for s in plan)
         logging.info("Catálogo verificado para %s. Métodos %s. Opciones %s",
                      site["brand"], site["methods"], site["options"])
         for product, plan in zip(products, plans, strict=True):

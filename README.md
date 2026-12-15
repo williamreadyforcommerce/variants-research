@@ -1,6 +1,16 @@
 # Variantes de Apollo
 
-**Versión 0.2.1 · Validación previa del sitio oficial.** El flujo se ha comprobado con datos ficticios. El export local, la marca, los sitios, los SKU nuevos y el formato de importación del PIM quedan pendientes. El programa no consulta Drive ni escribe en el PIM.
+**Versión 0.2.2 · Descubrimiento del sitio por nombre.** El programa no consulta Drive ni escribe en el PIM. El export local y la plantilla definitiva siguen pendientes.
+
+## Buscar y comprobar una marca sin archivo
+
+```powershell
+python main.py --brand "Nombre de la marca"
+```
+
+Con la sesión de ChatGPT activa, Codex utiliza [búsqueda web en vivo](https://developers.openai.com/codex/config-reference/) solo para descubrir el sitio por nombre. No se envían SKU en este paso. Se pide distinguir homónimos, fabricantes, distribuidores y marketplaces. La IA propone portada, catálogo, una ficha enlazada y una referencia externa con justificación. Python exige enlaces HTTPS coherentes y otro dominio para la referencia. La verificación del contenido de esa referencia queda a cargo de la IA.
+
+Playwright contrasta el nombre en el catálogo, sus enlaces y hasta tres fichas. El comando no procesa SKU. Devuelve código 0 al aprobar el sitio o 2 si hace falta revisión. El candidato se reutiliza durante 24 horas. El informe, los enlaces y los motivos quedan en las tablas discoveries e inspections de runs/discovery.sqlite3. Los estados candidate y approved distinguen un dominio propuesto de un catálogo apto para investigar.
 
 [Reglas de variantes](reglas/variantes.json) · [Propuesta técnica](PROPUESTA.md) · [Roadmap de implementación](ROADMAP.md) · [Resultados de las pruebas](PRUEBAS.md)
 
@@ -34,7 +44,7 @@ Para reanudar, repetir el mismo comando. Si cambia el conjunto de productos, el 
 
 ## Antes del primer SKU
 
-El responsable identifica el dominio oficial en el perfil local. La comprobación técnica parte de esa autorización y no certifica por sí sola la propiedad del dominio. En `official_site`, configurar `catalog` con la URL HTTPS del catálogo, `brand_selector` con el selector del texto de marca, `product_selector` con el de los enlaces de producto y `product_prefix` con el directorio autorizado. El catálogo puede ser la portada si contiene los enlaces.
+El piloto sin `official_site` ejecuta la búsqueda automáticamente. Python deriva el directorio de producto de la ficha propuesta y exige que la categoría la enlace en el mismo origen. Selecciona enlaces del índice por coincidencia del modelo o número de parte con el texto o la ruta y contrasta los identificadores en las fichas. No encontrar el modelo en esa categoría implica revisión. Los perfiles anteriores con `official_site` y `sources` conservan el modo manual opcional.
 
 Playwright contrasta la marca y abre hasta tres fichas distintas del mismo origen. Debe encontrar al menos una y reconocer en cada muestra modelo, referencia y estructura de presentación. Distingue tablas HTML, grupos JSON-LD y fichas individuales. Entrega a la IA un resumen de métodos y opciones observados. Cada SKU sigue necesitando evidencia propia.
 
@@ -77,14 +87,14 @@ Las pruebas no invocan Codex. Para validar el adaptador de consola de forma inde
 
 ## Preparación de la futura prueba con archivo local
 
-La ruta normal no usa el export hasta configurar el piloto. El [ejemplo de perfil](demo/profile.example.json) está desactivado y usa dominios ficticios. Cuando el responsable seleccione el archivo y la marca, crear una copia en `local/profile.json`, excluida de Git.
+El [ejemplo de perfil](demo/profile.example.json) está desactivado y no requiere dominios. Para el piloto con archivo se usa `local/profile.json`, excluido de Git.
 
 1. Comprobar primero el estado de optimización, la unidad de conteo y la estructura familiar. El lector actual acepta CSV UTF-8 con delimitador configurable y una fila por SKU seleccionado. El mapa `columns` requiere `sku`, `brand` y `model`. Admite `part` y `alternate` opcionales. Solo se envían a Codex la marca, el modelo, el número de parte si existe y la evidencia resumida. El SKU interno y el alterno se conservan localmente.
 2. Fijar una sola vez la lista de 10 a 20 SKU del piloto en `pilot_skus`. La selección es estable y respeta el orden del perfil. Los SKU repetidos o ausentes detienen el proceso. El lote completo permanece deshabilitado.
-3. En `sources`, autorizar la ficha `detail` y, si existe, la búsqueda oficial `search` con el marcador `{model}`. Las plantillas admiten también `{part}`. Definir `selector` para los enlaces y `prefix` para el directorio permitido del mismo origen. Se admiten hasta 40 enlaces distintos por búsqueda. Un exceso exige revisión del alcance. Una URL `secondary` opcional solo se ofrece una vez agotadas las oficiales.
+3. Dejar sin definir `official_site` y `sources` para el descubrimiento automático. El índice cubre hasta 500 enlaces del catálogo visible y admite hasta seis candidatos por producto. No cubre automáticamente todas las categorías del fabricante.
 4. Ajustar `table` y `table_keys` para una tabla en la que las dos primeras columnas sean modelo y referencia y las demás sean atributos. En JSON-LD se leen `ProductGroup.hasVariant` y `Product`. Se usa `variesBy` cuando existe o `attributes` para identificar campos en la ficha y en `additionalProperty`. En su ausencia se examinan color, talla, material y patrón si están explícitos. Probar la estructura del sitio antes de habilitarlo.
 5. Cuando el alcance y el tratamiento de datos estén validados, activar `approved_pilot` y conservar `reviewer` como `codex-chatgpt`. Ejecutar `python main.py --input "ruta/al/export.csv" --brand "Marca" --limit 15`. Este modo hace consultas externas y usa la cuota de ChatGPT. La demostración integrada sigue siendo local.
 
-**Límites.** El navegador procesa HTML estático sin scripts, redirecciones ni recursos auxiliares. No se han probado sitios reales. El adaptador para controles dinámicos o PDF depende de la primera marca. Para XLSX habrá que verificar el formato e incorporar openpyxl. La reconciliación de padres e hijos existentes y la plantilla definitiva se acordarán con el export. El CSV actual es solo de prueba.
+**Límites.** El navegador procesa HTML estático sin scripts, redirecciones ni recursos auxiliares. Los selectores dinámicos, PDF y formatos sin modelo explícito requieren adaptación. Para XLSX habrá que verificar el formato e incorporar openpyxl. La reconciliación de padres e hijos existentes y la plantilla definitiva se acordarán con el export. El CSV actual es solo de prueba.
 
 Los datos reales, archivos de estado y credenciales permanecen fuera del repositorio. Antes de publicar una versión se revisan los archivos y se ejecutan las pruebas desde un clon limpio.

@@ -106,7 +106,9 @@ def article(node, parent=None, attributes=None):
     if any(text(group.get(key)) and text(group[key]).casefold() != value.casefold()
            for key, value in (("model", model), ("brand", brand))):
         raise ValueError("Identidad de familia ambigua")
-    return {"brand": brand, "model": model, "ref": text(node.get("mpn") or node.get("sku")),
+    ref = node.get("mpn") or node.get("sku")
+    return {"brand": brand, "model": model, "ref": str(ref) if type(ref) is int else text(ref),
+            "title": text(node.get("name"))[:200],
             "family": text(parent.get("productGroupID") or group.get("productGroupID")),
             "options": options, "method": "direct" if parent else "model"}
 

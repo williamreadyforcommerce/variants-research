@@ -218,6 +218,7 @@ class ProfileTests(unittest.TestCase):
         self.path.write_text("id;marca;modelo;mpn\n" + "".join(
             f"{i:04d};Marca Demo;M-{i:02d};00{i}\n" for i in range(10, 0, -1)))
         self.profile = {"brand": "Marca Demo", "approved_pilot": True,
+                        "official_site": {"catalog": "https://marca.invalid/"},
                         "columns": {"sku": "id", "brand": "marca", "model": "modelo", "part": "mpn"},
                         "pilot_skus": [f"{i:04d}" for i in range(1, 11)], "delimiter": ";",
                         "reviewer": "codex-chatgpt", "sources": {"detail": "https://marca.invalid/p/{part}"}}

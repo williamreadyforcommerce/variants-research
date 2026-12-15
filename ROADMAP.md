@@ -75,7 +75,7 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - [ ] Contar productos únicos por marca después de agrupar. Verificar con un campo explícito o un reporte completo del PIM cuáles siguen sin optimizar. Una etiqueta ausente en un archivo parcial no basta.
 - [ ] Priorizar marcas menos conocidas con 200 a 400 productos. Documentar el conteo, la prueba de estado y la cobertura de fuentes oficiales. Si hay empate, preferir la mejor cobertura de modelo y número de parte.
 - [ ] Seleccionar de 10 a 20 productos distintos y conservar la lista exacta. Distribución inicial sugerida para 12 casos con cuatro con variantes, tres sin variantes, tres ambiguos o conflictivos y dos con acceso difícil. Ajustar según disponibilidad y distinguir los controles simulados.
-- [ ] Autorizar y comprobar el dominio, las rutas, la búsqueda por modelo y los atributos de la marca en el perfil local. Si la fuente exige PDF o selectores dinámicos, adaptar y probar el lector antes de ejecutar el piloto. Preparar una referencia de control manual.
+- [ ] Contrastar el dominio descubierto automáticamente y la cobertura del catálogo para la primera marca del PIM. Si la fuente exige PDF o selectores dinámicos, adaptar y probar el lector antes de ejecutar el piloto. Preparar una referencia de control manual.
 
 **Se avanza cuando** la marca y su elegibilidad tienen respaldo verificable. Si el export no permite decidir, dejar la elección pendiente. La muestra permanece estable aunque cambie el orden de las filas.
 
@@ -136,7 +136,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 - **0.1** · Prueba integral ficticia, conector de consola y controles de seguridad.
 - **0.2** · Motor de reglas, fichas directas, búsqueda por modelo, perfil configurable y ensayos sintéticos.
-- **0.2.1** · Adaptación al export local y a la primera marca validada.
+- **0.2.1** · Comprobación del catálogo antes de los SKU.
+- **0.2.2** · Descubrimiento automático del fabricante por nombre durante la fase 4.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 

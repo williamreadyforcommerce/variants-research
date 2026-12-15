@@ -1,12 +1,6 @@
 {
   "brand": "Marca Demo",
   "approved_pilot": false,
-  "official_site": {
-    "catalog": "https://marca.invalid/",
-    "brand_selector": "h1",
-    "product_selector": "a.producto",
-    "product_prefix": "/productos/"
-  },
   "reviewer": "codex-chatgpt",
   "delimiter": ",",
   "columns": {
@@ -15,16 +9,5 @@
     "model": "modelo_prueba",
     "alternate": "alterno_prueba"
   },
-  "pilot_skus": ["0001","0002","0003","0004","0005","0006","0007","0008","0009","0010"],
-  "sources": {
-    "detail": "https://marca.invalid/ficha/{model}",
-    "search": "https://marca.invalid/buscar?modelo={model}",
-    "selector": "a.producto",
-    "prefix": "/productos/",
-    "table": "table",
-    "table_keys": ["Modelo", "Referencia"],
-    "attributes": ["color", "size"],
-    "pause": 2,
-    "retries": 1
-  }
+  "pilot_skus": ["0001","0002","0003","0004","0005","0006","0007","0008","0009","0010"]
 }

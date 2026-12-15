@@ -72,6 +72,10 @@ class Browser:
             if target not in self.fixtures:
                 return route.abort()
             return route.fulfill(path=DEMO / self.fixtures[target], content_type="text/html; charset=utf-8")
+        if self.site and self.site.get("automatic"):
+            from discovery import public_url
+            if not public_url(target):
+                return route.abort()
         # La navegación no puede salir del destino autorizado por una redirección.
         response = route.fetch(max_redirects=0, timeout=15000)
         if 300 <= response.status < 400:

@@ -1,4 +1,12 @@
-# Registro de validación de la versión 0.2.1
+# Registro de validación de la versión 0.2.2
+
+## Fase 4. Búsqueda automática
+
+Pasaron 48 pruebas locales, incluidas ocho nuevas de descubrimiento, caché, identidad ambigua, enlaces ajenos, destinos privados, fichas inventadas y ejecución sin dominio ni selectores manuales. La ruta de aprobación completa se validó con páginas ficticias.
+
+En verificaciones públicas independientes, Codex propuso el dominio de LIFX y Playwright registró un bloqueo. Fellow quedó en revisión por homónimos. Para Adafruit se detectaron 83 enlaces de producto en la categoría y una ficha JSON-LD con nombre y SKU, sin modelo explícito. Ninguna de estas comprobaciones aprobó una marca para el lote ni usó un export del PIM.
+
+## Pruebas anteriores del motor 0.2.1
 
 **Alcance.** Ensayo técnico con entradas y páginas ficticias. Ningún producto real fue investigado. La muestra se diseñó para comprobar comportamientos concretos, por lo que sus proporciones no estiman la calidad de una marca.
 

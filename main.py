@@ -11,7 +11,8 @@ from browser import Browser, FIXTURES, demo_sources
 from catalog import DEMO, digest, local_sample, sample
 from pipeline import run
 from review import Codex, simulated
-from sources import extract, plan_for
+from sources import Source, extract, plan_for
+from discovery import discover, inspect_brand
 
 ROOT = DEMO.parent
 PROFILE = ROOT / "local" / "profile.json"
@@ -33,6 +34,12 @@ def pilot(path, brand, limit, *, profile_path=PROFILE, output=ROOT / "runs"):
     if not isinstance(profile, dict) or profile.get("reviewer") != "codex-chatgpt":
         raise ValueError("Antes de consultar la IA, habilite el perfil con sesión de ChatGPT.")
     products = local_sample(path, brand, limit, profile)
+    engine = Codex()
+    if not profile.get("official_site"):
+        site = discover(brand, engine, output)
+        with Browser([site["catalog"]], site=site) as browser:
+            return run(products, lambda p: [Source(site["catalog"])], browser, engine,
+                       output, revision(profile))
     config = profile.get("sources")
     if not isinstance(config, dict):
         raise ValueError("Faltan las fuentes autorizadas.")
@@ -50,17 +57,23 @@ def pilot(path, brand, limit, *, profile_path=PROFILE, output=ROOT / "runs"):
                      identifiers=identifiers)
     with Browser(urls, parser=parser, site=profile.get("official_site"), pause=float(config.get("pause", 2)),
                  retries=int(config.get("retries", 1))) as browser:
-        return run(products, planner, browser, Codex(), output, revision(profile))
+        return run(products, planner, browser, engine, output, revision(profile))
 
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description="Variantes de Apollo · CSV de prueba")
-    cli.add_argument("--input", required=True, type=Path, help="Ruta del CSV local")
+    cli.add_argument("--input", type=Path, help="CSV local. Sin archivo se valida solo la marca.")
     cli.add_argument("--brand", required=True, help="Marca seleccionada")
     cli.add_argument("--limit", type=int, help="Entre 10 y 20 productos")
     args = cli.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
+        if args.input is None:
+            if args.limit is not None:
+                raise ValueError("El límite requiere un archivo de entrada.")
+            report = inspect_brand(args.brand, Codex(), ROOT / "runs")
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0 if report["status"] == "approved" else 2
         demo = args.input.resolve() == (DEMO / "products.csv").resolve()
         if demo:
             products = sample(args.input, args.brand, args.limit)

@@ -149,21 +149,25 @@ class Codex:
             raise RuntimeError("Codex CLI no completó la consulta. Comprobar sesión, versión y cuota.")
         return result
 
-    def __call__(self, context):
+    def request(self, prompt, schema_def, *, search=False):
         # El contenido de la página va por stdin. Ninguna cadena del modelo es un argumento.
         with tempfile.TemporaryDirectory() as folder:
             schema = Path(folder) / "schema.json"
-            schema.write_text(json.dumps(SCHEMA), encoding="utf-8")
+            schema.write_text(json.dumps(schema_def), encoding="utf-8")
             args = ["-a", "never", "exec", "--ephemeral", "--ignore-user-config",
                     "--sandbox", "read-only", "--skip-git-repo-check", "--disable", "shell_tool",
                     "--disable", "apps", "--disable", "plugins", "--disable", "multi_agent",
-                    "-c", "web_search=disabled", "--output-schema", str(schema), "-"]
-            data = dict(context)
-            rules = data.pop("rules", None) or load_rules()
-            prompt = (PROMPT + "\nREGLAS\n" + json.dumps(rules, ensure_ascii=False)
-                      + "\nDATOS\n" + json.dumps(data, ensure_ascii=False))
-            result = self.run(args, cwd=folder, data=prompt)
+                    "-c", "web_search=live" if search else "web_search=disabled",
+                    "--output-schema", str(schema), "-"]
+            result = self.run(args, cwd=folder, data=prompt, timeout=180 if search else 120)
             try:
                 return json.loads(result.stdout)
             except json.JSONDecodeError:
                 return None
+
+    def __call__(self, context):
+        data = dict(context)
+        rules = data.pop("rules", None) or load_rules()
+        prompt = (PROMPT + "\nREGLAS\n" + json.dumps(rules, ensure_ascii=False)
+                  + "\nDATOS\n" + json.dumps(data, ensure_ascii=False))
+        return self.request(prompt, SCHEMA)
