@@ -68,16 +68,36 @@ def main(argv=None):
     cli.add_argument("--refresh", action="store_true", help="Revalidar las páginas del ensayo XLSX")
     cli.add_argument("--gap", type=int, default=6, choices=range(6, 121), metavar="6-120",
                      help="Segundos de pausa entre visitas al mismo host en XLSX")
+    cli.add_argument("--report", type=Path, help="Aplicar evidencia confirmada a un XLSX sin navegar")
+    cli.add_argument("--fields", type=Path, help="JSON de columnas adicionales con rol parent o retail")
     args = cli.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         if args.input and args.input.suffix.lower() == ".xlsx":
             from trial import trial
+            if args.report:
+                from families import export_family
+                report = json.loads(args.report.read_text(encoding="utf-8"))
+                if (not isinstance(report, dict) or report.get("status") != "confirmed"
+                        or args.refresh or args.limit or args.brand):
+                    raise ValueError("Use solo el XLSX, un informe confirmado y el mapa opcional.")
+                target = ROOT / "runs" / digest([args.input.read_bytes().hex(), report])[:16]
+                target.mkdir(parents=True, exist_ok=True)
+                try:
+                    count = export_family(args.input, report, target / "prueba.csv", args.fields)
+                except (KeyError, TypeError, AttributeError, IndexError) as exc:
+                    raise ValueError("Informe incompleto.") from exc
+                print(f"CSV de prueba con {count} filas. Sin importación al PIM.")
+                print(target / "prueba.csv")
+                return 0
             if args.limit not in (None, 1):
                 raise ValueError("El ensayo XLSX solo admite un producto.")
-            report = trial(args.input, args.brand, ROOT / "runs", Codex(), refresh=args.refresh, gap=args.gap)
+            report = trial(args.input, args.brand, ROOT / "runs", Codex(), refresh=args.refresh,
+                           gap=args.gap, mapping=args.fields)
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 2 if report["status"] == "review" else 0
+        if args.report or args.fields:
+            raise ValueError("--report y --fields requieren un XLSX.")
         if not args.brand:
             raise ValueError("Se requiere --brand.")
         if args.input is None:

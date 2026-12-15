@@ -83,6 +83,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 ## 07. Acordar la importación
 
+- [x] Reproducir con pandas el esquema observado del export de familias. Probar conversión de single, incorporación de una hija y repetición sin duplicados. La muestra acredita la estructura del export y deja pendiente validar la importación.
+
 - [ ] Obtener un CSV aceptado por el PIM y, si existe, un ejemplo rechazado. Verificar versión, orden, encabezados, separador, codificación, BOM, saltos de línea, comillas, vacíos, unidades y caracteres especiales.
 - [ ] Documentar si el PIM espera filas de padre, hijo o ambas. Definir creación frente a actualización, asignación de SKU, dimensión máxima, identificadores únicos y manejo de combinaciones que ya existen.
 - [ ] Crear una prueba de referencia con datos ficticios equivalentes al contrato. Comparar cabecera, bytes relevantes, tipos, cantidad de filas, orden y preservación de identificadores al volver a leer.

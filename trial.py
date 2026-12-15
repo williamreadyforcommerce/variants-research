@@ -9,7 +9,8 @@ from bs4 import BeautifulSoup
 from openpyxl import load_workbook
 
 from browser import Browser
-from catalog import digest, write_csv, output_row
+from catalog import digest, output_row
+from families import export_family
 from discovery import discover
 from indexed import indexed, candidates
 from review import validate
@@ -272,7 +273,7 @@ def research(reader, site, item, engine, report):
     return [output_row(item["SKU"], model, ref, options) for ref, options in rows]
 
 
-def trial(path, brand, root, engine, *, refresh=False, gap=6):
+def trial(path, brand, root, engine, *, refresh=False, gap=6, mapping=None):
     item = read_one(path)
     if brand and normalize(brand) != normalize(item["Brands"]):
         raise ValueError("La marca solicitada difiere del Excel.")
@@ -304,7 +305,10 @@ def trial(path, brand, root, engine, *, refresh=False, gap=6):
         except (RuntimeError, ValueError) as exc:
             report["error"] = str(exc)
         report["rows"] = len(rows)
-        write_csv(out / "prueba.csv", rows)
+        try:
+            report["file_rows"] = export_family(path, report, out / "prueba.csv", mapping)
+        except ValueError as exc:
+            report.update(status="review", export_error=str(exc), csv=None)
         data = json.dumps(report, ensure_ascii=False, indent=2)
         (out / "informe.json").write_text(data, encoding="utf-8")
         with db:

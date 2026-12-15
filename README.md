@@ -2,6 +2,20 @@
 
 **Versión 0.2.3 · Ensayo de una fila XLSX.** El programa no consulta Drive ni escribe en el PIM. El export completo y la plantilla definitiva siguen pendientes.
 
+## Familias en el CSV de prueba
+
+El ensayo XLSX genera un CSV de prueba por familia confirmada con los encabezados y el orden del export. Cada fila lleva el mismo Slug. El parent conserva Title y Brands. Las opciones y los identificadores quedan vacíos en el parent. La primera hija recibe los identificadores y datos de retail del single. Cada hija nueva lleva su referencia y opciones verificadas. Los SKU y códigos de barras desconocidos siguen vacíos. El título de una hija nueva usa los valores de opción, unidos provisionalmente con ` / ` si hay dos o tres.
+
+Para aplicar un informe confirmado a un single o a una familia existente sin navegar de nuevo, use las rutas de sus archivos locales.
+
+```powershell
+python main.py --input files/export.xlsx --report runs/ensayo/informe.json
+```
+
+El programa selecciona la familia por marca y referencia de origen, conserva sus filas y agrega las combinaciones nuevas al final. Solo incluye la familia investigada en el CSV. Los conflictos entre referencias, nombres de opciones o combinaciones detienen la salida. El informe debe proceder de una investigación local de confianza.
+
+Si hay columnas adicionales, indique `--fields local/fields.json` con un objeto como `{"Description":"parent","Price":"retail"}`. Use los encabezados exactos del archivo. Los datos de retail se trasladan solo al hijo original. El ejemplo del PIM no incluye precios. Aún falta acordar la asignación de nuevos SKU y el contrato de importación.
+
 ## Probar una referencia local
 
 ```powershell
