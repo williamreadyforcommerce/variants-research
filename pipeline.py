@@ -5,12 +5,18 @@ import sqlite3
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from catalog import digest, write_csv
+from catalog import digest, output_row, write_csv
+from policy import FILE, load_rules
+from sources import Source
 from review import collect, validate
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS policy (
+  fingerprint TEXT PRIMARY KEY, version TEXT NOT NULL, snapshot TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cache (
   key TEXT PRIMARY KEY, kind TEXT NOT NULL, request TEXT NOT NULL,
   response TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -20,8 +26,10 @@ CREATE TABLE IF NOT EXISTS products (
   reason TEXT NOT NULL, trace TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS variants (
-  sku TEXT REFERENCES products(sku), ref TEXT, color TEXT, size TEXT,
-  PRIMARY KEY(sku, ref), UNIQUE(sku,color,size)
+  sku TEXT REFERENCES products(sku), ref TEXT NOT NULL,
+  method TEXT NOT NULL CHECK(method IN ('direct','model')),
+  options TEXT NOT NULL CHECK(json_type(options)='array' AND json_array_length(options) BETWEEN 1 AND 3),
+  evidence TEXT NOT NULL, PRIMARY KEY(sku, ref), UNIQUE(sku,options)
 );
 """
 
@@ -51,22 +59,50 @@ def cached(db, kind, request, obtain, stats):
     return key, response
 
 
-def evaluate(db, product, sources, browser, reviewer, stats, trace):
-    if not sources or sources[0].kind != "official":
-        return "review", "Sin fuente oficial configurada", []
+def evaluate(db, product, sources, browser, reviewer, stats, trace, rules):
+    if not sources or sources[0].kind != "official" or sources[0].stage != "detail":
+        return "review", "Sin ficha oficial configurada", []
     if len({s.url for s in sources}) != len(sources) or len(sources) > 6:
         return "review", "Plan de fuentes repetido o excesivo", []
     available = {f"s{i}": s for i, s in enumerate(sources)}
-    if any(s.kind not in ("official", "secondary") for s in sources):
+    if any(s.kind not in ("official", "secondary") or s.stage not in ("detail", "search")
+           or (s.stage == "search" and s.kind != "official") for s in sources):
         return "review", "Tipo de fuente desconocido", []
     chosen = "s0"
-    facts, consulted = [], []
+    facts, consulted, seen = [], [], set()
+    model_checked = False
+
+    def visit(source_id, source):
+        seen.add(source.url)
+        if source.stage == "search":
+            browser.register_search(source)
+        request = {"url": source.url}
+        if source.stage == "search":
+            request.update(selector=source.selector, prefix=source.prefix)
+        key, page = cached(db, "page", request, lambda: browser.read(source.url), stats)
+        info = {"id": source_id, "kind": source.kind, "stage": source.stage, "status": page["status"]}
+        consulted.append(info)
+        trace.append({**info, "source_id": source_id, "page": key})
+        facts.extend(collect(product, source_id, page))
+        return page
+
     while available:
         source = available.pop(chosen)
-        page_key, page = cached(db, "page", {"url": source.url}, lambda: browser.read(source.url), stats)
-        trace.append({"source_id": chosen, "page": page_key, "status": page["status"]})
-        consulted.append({"id": chosen, "kind": source.kind, "status": page["status"]})
-        facts.extend(collect(product, chosen, page))
+        page = visit(chosen, source)
+        if source.stage == "search" and page["status"] == "ok":
+            # Una solicitud de investigación por modelo abarca los resultados autorizados.
+            # Se revisa el conjunto antes de que una respuesta parcial pueda cerrar el grupo.
+            model_checked = True
+            for number, link in enumerate(page["links"]):
+                if link in seen:
+                    continue
+                browser.permit_listing(source, link)
+                result = visit(f"{chosen}.{number}", Source(link, stage="listing"))
+                if result["status"] != "ok":
+                    return "review", "Búsqueda de modelo incompleta (" + result["status"] + ")", []
+        if page["status"] in {"blocked", "challenge", "denied"}:
+            available = {k: v for k, v in available.items()
+                         if urlsplit(v.url).hostname != urlsplit(source.url).hostname}
         official = [k for k, v in available.items() if v.kind == "official"]
         permitted = official or list(available)
         if page["status"] != "ok" and not facts:
@@ -74,14 +110,22 @@ def evaluate(db, product, sources, browser, reviewer, stats, trace):
                 return "review", "Fuente sin acceso o sin adaptar (" + page["status"] + ")", []
             chosen = permitted[0]
             continue
-        context = {"brand": product.brand, "model": product.model, "sources": consulted,
-                   "facts": facts, "available": permitted}
+        context = {"brand": product.brand, "model": product.model, "part": product.part,
+                   "sources": consulted, "facts": facts, "available": permitted,
+                   "actions": {k: available[k].stage for k in permitted},
+                   "model_checked": model_checked, "rules": rules}
         ai_key, reply = cached(db, "decision", context, lambda: reviewer(context), stats)
         trace.append({"decision": ai_key})
-        result = validate(context, reply)
-        if result[0] != "consult":
-            return result
-        chosen = reply["source_id"]
+        status, reason, rows = validate(context, reply)
+        if status == "consult":
+            chosen = reply["source_id"]
+            continue
+        if status == "confirmed":
+            citations = [f for f in facts if f["id"] in reply["evidence_ids"]]
+            method = citations[0]["method"]
+            rows = [(ref, method, encode(opts), encode([f["id"] for f in citations if f["ref"] == ref]))
+                    for ref, opts in rows]
+        return status, reason, rows
     return "review", "Sin más fuentes autorizadas", []
 
 
@@ -90,7 +134,7 @@ def store_product(db, product, trace, result):
     with db:
         db.execute("INSERT INTO products(sku,model,status,reason,trace) VALUES (?,?,?,?,?)",
                    (product.sku, product.model, status, reason, encode(trace)))
-        db.executemany("INSERT INTO variants VALUES (?,?,?,?)",
+        db.executemany("INSERT INTO variants VALUES (?,?,?,?,?)",
                        [(product.sku, *row) for row in rows])
         # Ante colisiones entre productos se conservan las pruebas pero se excluyen ambos.
         db.execute("""
@@ -100,9 +144,12 @@ def store_product(db, product, trace, result):
         """)
 
 
-def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None):
+def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None, rules_path=FILE):
+    rules = load_rules(rules_path)
+    version = getattr(reviewer, "version", None)
+    reviewer_key = version if isinstance(version, str) else "offline"
     plans = [planner(product) for product in products]
-    scope = digest([VERSION, revision, [asdict(p) for p in products],
+    scope = digest([VERSION, revision, reviewer_key, digest(rules), [asdict(p) for p in products],
                     [[asdict(s) for s in plan] for plan in plans]])
     folder = Path(root) / scope
     folder.mkdir(parents=True, exist_ok=True)
@@ -111,13 +158,16 @@ def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None
     with closing(sqlite3.connect(folder / "estado.sqlite3")) as db:
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(SCHEMA)
+        with db:
+            db.execute("INSERT OR IGNORE INTO policy VALUES (?,?,?)",
+                       (digest(rules), rules["version"], encode(rules)))
         for product, plan in zip(products, plans, strict=True):
             if db.execute("SELECT 1 FROM products WHERE sku=?", (product.sku,)).fetchone():
                 stats["resumed"] += 1
                 continue
             trace = []
             try:
-                result = evaluate(db, product, plan, browser, reviewer, stats, trace)
+                result = evaluate(db, product, plan, browser, reviewer, stats, trace, rules)
             except Uncertain as exc:
                 result = "review", str(exc), []
             if checkpoint:
@@ -127,7 +177,7 @@ def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None
             if checkpoint:
                 checkpoint("committed", product.sku)
         records = db.execute("""
-            SELECT p.sku,p.model,v.ref,v.color,v.size FROM products p JOIN variants v USING(sku)
+            SELECT p.sku,p.model,v.ref,v.options FROM products p JOIN variants v USING(sku)
             WHERE p.status='confirmed' ORDER BY p.sku,v.ref
         """).fetchall()
         groups = {key: [] for key in ("confirmed", "single", "review")}
@@ -135,6 +185,7 @@ def run(products, planner, browser, reviewer, root, revision, *, checkpoint=None
             groups[status].append(sku)
         if sum(map(len, groups.values())) != len(products):
             raise RuntimeError("El total de resultados no cuadra. Se omite la exportación.")
-        write_csv(target, records)
+        write_csv(target, [output_row(sku, model, ref, json.loads(opts))
+                           for sku, model, ref, opts in records])
         return {"groups": groups, "rows": len(records), "stats": stats, "csv": target,
                 "db": folder / "estado.sqlite3"}

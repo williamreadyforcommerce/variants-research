@@ -1,57 +1,37 @@
 """Navegación con Playwright. El plan de fuentes lo construye Python."""
 import time
-from dataclasses import dataclass
-from urllib.parse import urlsplit
-
 from playwright.sync_api import Error, sync_playwright
 
 from catalog import DEMO
+from sources import Source, allowed, extract, listing_url, plan_for
 
 CATALOG = "https://marca.invalid/catalogo"
 BLOCKED = "https://marca.invalid/ficha/M-04"
 SECONDARY = "https://distribuidor.invalid/catalogo"
-FIXTURES = {CATALOG: "catalog.html", BLOCKED: "blocked.html", SECONDARY: "secondary.html"}
-
-
-@dataclass(frozen=True)
-class Source:
-    url: str
-    kind: str = "official"
+DETAIL = "https://marca.invalid/productos/serie-10-negro"
+SEARCH = "https://marca.invalid/buscar?modelo=M-10"
+SIBLING = "https://marca.invalid/productos/serie-10-blanco"
+OTHER = "https://marca.invalid/productos/serie-100"
+FIXTURES = {CATALOG: "catalog.html", BLOCKED: "blocked.html", SECONDARY: "secondary.html",
+            DETAIL: "negro.html", SEARCH: "search.html", SIBLING: "blanco.html", OTHER: "otro.html"}
 
 
 def demo_sources(product):
     if product.model == "M-04":
         return [Source(BLOCKED)]
+    if product.model == "M-10":
+        return plan_for(product, {"detail": DETAIL, "search": "https://marca.invalid/buscar?modelo={model}",
+                                  "selector": "a.producto", "prefix": "/productos/"})
     plan = [Source(CATALOG)]
     if product.model == "M-09":
         plan.append(Source(SECONDARY, "secondary"))
     return plan
 
 
-def allowed(url, urls):
-    p = urlsplit(url)
-    return (url in urls and p.scheme == "https" and bool(p.hostname)
-            and p.username is None and p.password is None and p.port in (None, 443)
-            and not p.fragment and not any(c.isspace() or c == "\\" for c in url))
-
-
-def extract(page):
-    """Adaptador del HTML ficticio. Nunca infiere el significado de una tabla nueva."""
-    headers = page.locator("table thead th").all_inner_texts()
-    if headers and headers != ["Modelo", "Referencia", "Color", "Talla"]:
-        return {"status": "schema_changed"}
-    rows = page.locator("table tbody tr").evaluate_all(
-        "rows => rows.map(row => Array.from(row.cells, cell => cell.innerText.trim()))"
-    )
-    notes = page.locator("p").all_inner_texts()
-    if any(len(r) != 4 for r in rows) or len(rows) + len(notes) > 500:
-        return {"status": "schema_changed"}
-    return {"status": "ok", "rows": rows, "notes": [n[:300] for n in notes]}
-
-
 class Browser:
     def __init__(self, urls, *, fixtures=None, pause=2.0, retries=1, parser=extract):
-        self.urls = frozenset(urls)
+        self.urls = set(urls)
+        self.searches = {}
         self.fixtures = fixtures
         self.pause = max(0 if fixtures is not None else 1, pause)
         self.retries = max(0, min(2, retries))
@@ -59,6 +39,16 @@ class Browser:
         self.calls = 0
         self.last = None
         self.browser = None
+
+    def register_search(self, source):
+        if source.stage != "search" or source.kind != "official" or source.url not in self.urls:
+            raise ValueError("Búsqueda fuera del plan.")
+        self.searches[source.url] = source
+
+    def permit_listing(self, search, url):
+        if self.searches.get(search.url) != search or listing_url(search, url) != url:
+            raise ValueError("Ficha no autorizada.")
+        self.urls.add(url)
 
     def __enter__(self):
         return self
@@ -112,6 +102,16 @@ class Browser:
             if status >= 400:
                 return {"status": "temporary" if status in (502, 503, 504) else "unavailable",
                         "http": status}
+            if url in self.searches:
+                search = self.searches[url]
+                links = page.locator(search.selector).evaluate_all(
+                    "nodes => nodes.map(node => node.getAttribute('href'))"
+                )
+                found = dict.fromkeys(approved for link in links if link
+                                       and (approved := listing_url(search, link)))
+                if len(found) > 40:
+                    return {"status": "oversized", "http": status}
+                return {"status": "ok", "links": list(found), "http": status}
             return {**self.parser(page), "http": status}
         finally:
             context.close()

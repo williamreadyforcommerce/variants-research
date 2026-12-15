@@ -1,22 +1,25 @@
-"""Prueba optativa. Solo envía un caso ficticio a la sesión de ChatGPT."""
+"""Prueba optativa con la sesión de ChatGPT y una única familia ficticia."""
+from policy import load_rules
 from review import Codex, validate
 
 
 def main():
     context = {
-        "brand": "Marca Demo",
-        "model": "M-01",
-        "facts": [
-            {"id": "s0-r0", "kind": "variant", "model": "M-01", "ref": "001-RS", "color": "Rojo", "size": "S"},
-            {"id": "s0-r1", "kind": "variant", "model": "M-01", "ref": "001-AM", "color": "Azul", "size": "M"},
-        ],
-        "sources": [{"id": "s0", "status": "ok", "kind": "official"}],
+        "brand": "Marca Demo", "model": "M-10", "model_checked": True, "rules": load_rules(),
+        "facts": [{"id": key + "-r0", "source": key, "kind": "variant", "method": "model",
+                   "model": "M-10", "brand": "Marca Demo", "family": "Familia M-10",
+                   "ref": ref, "options": [["Color", value]]}
+                  for key, ref, value in (("s0", "010-B", "Black"), ("s1", "010-W", "White"))],
+        "sources": [{"id": key, "status": "ok", "kind": "official", "stage": "listing"}
+                    for key in ("s0", "s1")],
         "available": [],
     }
     result = validate(context, Codex()(context))
-    if result[0] != "confirmed" or result[2] != [("001-AM", "Azul", "M"), ("001-RS", "Rojo", "S")]:
+    if result[0] != "confirmed" or result[2] != [
+        ("010-B", [("Color", "Black")]), ("010-W", [("Color", "White")])
+    ]:
         raise SystemExit("La prueba de consola no confirmó exactamente los dos pares ficticios.")
-    print("Prueba de consola correcta. Se confirmaron los dos pares ficticios.")
+    print("Se confirmaron dos fichas ficticias del mismo modelo con una opción.")
 
 
 if __name__ == "__main__":

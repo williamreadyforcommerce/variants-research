@@ -1,4 +1,4 @@
-"""Lector del contrato de ensayo. El perfil real se definirá con el export local."""
+"""Lectura de CSV como texto y salida de ensayo de hasta tres dimensiones."""
 import csv
 import hashlib
 import json
@@ -9,7 +9,10 @@ import pandas as pd
 
 DEMO = Path(__file__).resolve().parent / "demo"
 HEADERS = ["id_prueba", "marca_prueba", "modelo_prueba", "alterno_prueba"]
-OUT = ["sku_origen_prueba", "modelo_prueba", "referencia_prueba", "color_prueba", "talla_prueba"]
+MAX_OPTIONS = 3
+OUT = ["sku_origen_prueba", "modelo_prueba", "referencia_prueba"]
+for slot in range(1, MAX_OPTIONS + 1):
+    OUT.extend([f"Variant Option {slot}", f"Variant Value {slot}"])
 
 
 def digest(value):
@@ -23,6 +26,7 @@ class Product:
     brand: str
     model: str
     alternate: str
+    part: str = ""
 
 
 def read_csv(path, brand):
@@ -53,6 +57,54 @@ def sample(path, brand, limit):
     if not 10 <= len(products) <= 20:
         raise ValueError("La prueba exige de 10 a 20 productos. Lote completo deshabilitado.")
     return products[:limit]
+
+
+def local_sample(path, brand, limit, profile):
+    """Usa un mapa local explícito para una muestra ya seleccionada. No infiere campos."""
+    if path.suffix.lower() != ".csv" or limit is None or not 10 <= limit <= 20:
+        raise ValueError("El piloto requiere un CSV local y un límite de 10 a 20 productos.")
+    if profile.get("brand") != brand or profile.get("approved_pilot") is not True:
+        raise ValueError("Marca o piloto sin validar en el perfil local.")
+    mapping = profile.get("columns")
+    if (not isinstance(mapping, dict) or not {"sku", "model", "brand"} <= mapping.keys()
+            or set(mapping) - {"sku", "model", "brand", "alternate", "part"}
+            or any(not isinstance(v, str) or not v.strip() for v in mapping.values())
+            or len(set(mapping.values())) != len(mapping)):
+        raise ValueError("El perfil no identifica columnas distintas de SKU, marca y modelo.")
+    selected = profile.get("pilot_skus")
+    if (not isinstance(selected, list) or not limit <= len(selected) <= 20
+            or not all(isinstance(v, str) and v.strip() for v in selected)
+            or len(set(selected)) != len(selected)):
+        raise ValueError("Se requiere una lista fija de SKU únicos para el piloto.")
+    delimiter = profile.get("delimiter", ",")
+    if delimiter not in (",", ";", "\t"):
+        raise ValueError("Separador sin configurar.")
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, delimiter=delimiter, strict=True)
+        columns = next(reader, [])
+        if (not set(mapping.values()) <= set(columns) or len(set(columns)) != len(columns)
+                or any(len(row) != len(columns) for row in reader)):
+            raise ValueError("El archivo no coincide con el mapa de columnas.")
+    table = pd.read_csv(path, sep=delimiter, dtype=str, keep_default_na=False, na_filter=False,
+                        encoding="utf-8-sig", usecols=list(mapping.values()))
+    table = table.rename(columns={v: k for k, v in mapping.items()})
+    subset = table.loc[(table["brand"] == brand) & table["sku"].isin(selected)]
+    if len(subset) != len(selected) or set(subset["sku"]) != set(selected):
+        raise ValueError("Hay SKU ausentes o repetidos en la marca. Revisar las familias.")
+    products = {}
+    for row in subset.to_dict("records"):
+        product = Product(**{"alternate": "", **row})
+        if not product.model.strip() or ("part" in mapping and not product.part.strip()):
+            raise ValueError("La muestra contiene modelos o referencias vacías.")
+        products[product.sku] = product
+    return [products[sku] for sku in selected[:limit]]
+
+
+def output_row(sku, model, ref, options):
+    if not 1 <= len(options) <= MAX_OPTIONS:
+        raise ValueError("Cantidad de opciones inválida. No se truncará el grupo.")
+    values = [value for pair in options for value in pair]
+    return [sku, model, ref, *values, *([""] * (2 * MAX_OPTIONS - len(values)))]
 
 
 def write_csv(target, records):

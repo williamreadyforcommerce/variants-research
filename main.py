@@ -1,47 +1,88 @@
-"""Punto de entrada de la prueba integral."""
+"""Investigación local de variantes y preparación de CSV de ensayo."""
 import argparse
 import csv
+import json
 import logging
 import sqlite3
+from functools import partial
 from pathlib import Path
 
 from browser import Browser, FIXTURES, demo_sources
-from catalog import DEMO, digest, sample
+from catalog import DEMO, digest, local_sample, sample
 from pipeline import run
-from review import simulated
+from review import Codex, simulated
+from sources import extract, plan_for
+
+ROOT = DEMO.parent
+PROFILE = ROOT / "local" / "profile.json"
+
+
+def revision(profile, files=()):
+    inputs = [*files, *sorted(ROOT.glob("*.py"))]
+    return digest([profile, [(path.name, path.read_text(encoding="utf-8")) for path in inputs]])
 
 
 def demo_revision():
-    inputs = [DEMO / name for name in sorted(FIXTURES.values())]
-    inputs += [DEMO.parent / name for name in ("browser.py", "review.py", "pipeline.py", "catalog.py")]
-    return digest(["simulated", [(path.name, path.read_text(encoding="utf-8")) for path in inputs]])
+    return revision("simulated", [DEMO / name for name in sorted(FIXTURES.values())])
+
+
+def pilot(path, brand, limit, *, profile_path=PROFILE, output=ROOT / "runs"):
+    if not profile_path.is_file():
+        raise ValueError("Piloto sin configurar. Se requiere el perfil local aprobado para esta marca.")
+    profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    if not isinstance(profile, dict) or profile.get("reviewer") != "codex-chatgpt":
+        raise ValueError("Antes de consultar la IA, habilite el perfil con sesión de ChatGPT.")
+    products = local_sample(path, brand, limit, profile)
+    config = profile.get("sources")
+    if not isinstance(config, dict):
+        raise ValueError("Faltan las fuentes autorizadas.")
+    attributes = config.get("attributes", [])
+    if not isinstance(attributes, list) or not all(isinstance(x, str) and x.strip() for x in attributes):
+        raise ValueError("Atributos de ficha inválidos.")
+    identifiers = config.get("table_keys", ["Modelo", "Referencia"])
+    if (not isinstance(identifiers, list) or len(identifiers) != 2
+            or not all(isinstance(v, str) and v.strip() for v in identifiers)
+            or identifiers[0] == identifiers[1]):
+        raise ValueError("Faltan los encabezados de modelo y referencia.")
+    planner = partial(plan_for, config=config)
+    urls = {source.url for product in products for source in planner(product)}
+    parser = partial(extract, attributes=attributes, selector=config.get("table", "table"),
+                     identifiers=identifiers)
+    with Browser(urls, parser=parser, pause=float(config.get("pause", 2)),
+                 retries=int(config.get("retries", 1))) as browser:
+        return run(products, planner, browser, Codex(), output, revision(profile))
 
 
 def main(argv=None):
-    cli = argparse.ArgumentParser(description="Variantes de Apollo · prueba ficticia sin conexión")
-    cli.add_argument("--input", required=True, type=Path, help="Ruta del CSV de prueba")
-    cli.add_argument("--brand", required=True, help="Marca del ensayo")
+    cli = argparse.ArgumentParser(description="Variantes de Apollo · CSV de prueba")
+    cli.add_argument("--input", required=True, type=Path, help="Ruta del CSV local")
+    cli.add_argument("--brand", required=True, help="Marca seleccionada")
     cli.add_argument("--limit", type=int, help="Entre 10 y 20 productos")
     args = cli.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        products = sample(args.input, args.brand, args.limit)
-        with Browser(FIXTURES, fixtures=FIXTURES, pause=0) as browser:
-            result = run(products, demo_sources, browser, simulated, Path("runs"), demo_revision())
+        demo = args.input.resolve() == (DEMO / "products.csv").resolve()
+        if demo:
+            products = sample(args.input, args.brand, args.limit)
+            with Browser(FIXTURES, fixtures=FIXTURES, pause=0) as browser:
+                result = run(products, demo_sources, browser, simulated, ROOT / "runs", demo_revision())
+        else:
+            result = pilot(args.input, args.brand, args.limit)
     except KeyboardInterrupt:
         logging.warning("Proceso interrumpido. Repita el mismo comando para reanudar.")
         return 130
     except (OSError, ValueError, RuntimeError, sqlite3.Error, csv.Error) as exc:
         logging.error("%s", exc)
         return 2
-    print(f"PRUEBA FICTICIA | Sin importación al PIM | {len(products)} productos")
+    mode = "PRUEBA FICTICIA" if demo else "PILOTO LOCAL"
+    print(f"{mode} | Sin importación al PIM | {sum(map(len, result['groups'].values()))} productos")
     for key, label in (("confirmed", "Con variantes"), ("single", "Configuración única"),
                        ("review", "Por revisar")):
         ids = result["groups"][key]
         print(f"{label} ({len(ids)})  {', '.join(ids)}")
     stats = result["stats"]
     print(f"{result['rows']} filas de prueba · {stats['page']} páginas nuevas · "
-          f"{stats['decision']} decisiones simuladas nuevas · {stats['resumed']} recuperados")
+          f"{stats['decision']} decisiones nuevas · {stats['resumed']} recuperados")
     print(result["csv"])
     print(result["db"])
     return 0
