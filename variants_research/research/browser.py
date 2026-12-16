@@ -89,7 +89,7 @@ class Browser:
                                        "access denied", "verifica que eres humano", "cloudflare ray id")):
                 return {"status": "challenge", "http": status}
             if status >= 400:
-                return {"status": "temporary" if status in (502, 503, 504) else "unavailable",
+                return {"status": "temporary" if status >= 500 else "unavailable",
                         "http": status}
             if self.catalog_parser and url == self.site["catalog"]:
                 return {**self.catalog_parser(page), "http": status}

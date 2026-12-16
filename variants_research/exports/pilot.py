@@ -79,7 +79,8 @@ def load_pilot(path, root, manifest_path, mapping=None):
     return frame, info, folder, manifest
 
 
-def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None):
+def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None, assist=False):
+    engine = engine or LocalReviewer()
     frame, info, folder, manifest = load_pilot(path, root, manifest_path, mapping)
     journal_path = Path(manifest_path).with_suffix(".progress.json")
     journal = read_json(journal_path, {})
@@ -92,7 +93,7 @@ def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None):
                 continue
             journal[slug] = {"state": "started", "updated_at": datetime.now(UTC).isoformat()}
             atomic_json(journal_path, journal)
-            result = workflow(path, root, slug=slug, investigate=True, mapping=mapping, engine=engine)
+            result = workflow(path, root, slug=slug, investigate=True, mapping=mapping, engine=engine, assist=assist)
             # Si el sitio oficial no tiene la referencia, la IA tampoco la demostraría.
             helps = any(item["outcome"] != NOT_FOUND for item in result.get("needs_ai", []))
             journal[slug] = {"state": NEEDS_AI if helps else result["status"],

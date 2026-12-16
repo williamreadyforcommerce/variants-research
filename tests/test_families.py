@@ -13,7 +13,7 @@ from variants_research.review import decision
 class FamilyTests(unittest.TestCase):
     def setUp(self):
         single = dict.fromkeys(COLUMNS, "")
-        single.update(Slug="demo", Title="General", Brands="Demo", SKU="001",
+        single.update(Slug="demo", Title="General", Brands="Demo", SKU="APL000001",
                       Barcodes="000009", Price="0", Description="NA")
         single["Part Numbers"] = "002"
         self.frame = pd.DataFrame([single], dtype=str)
@@ -37,15 +37,15 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(result.Slug.tolist(), ["demo"] * 3)
         self.assertEqual(result.Brands.tolist(), ["Demo", "", ""])
         self.assertEqual(result.Title.tolist(), ["General", "White", "Silver"])
-        self.assertEqual(result.SKU.tolist(), ["", "001", ""])
+        self.assertEqual(result.SKU.tolist(), ["", "APL000001-V1", "APL000001-V2"])
         self.assertEqual(result.Barcodes.tolist(), ["", "000009", ""])
         self.assertEqual(result.Price.tolist(), ["", "0", ""])
         self.assertEqual(result.Description.tolist(), ["NA", "", ""])
-        self.assertEqual(self.frame.iloc[0].SKU, "001")
+        self.assertEqual(self.frame.iloc[0].SKU, "APL000001")
 
     def test_add_and_repeat(self):
         existing = self.project()
-        existing.loc[2, "SKU"] = "CUSTOM-V8"
+        existing.loc[2, "SKU"] = "APL000001-V8"
         self.variants.append(("004", [("Color", "Grey")]))
         self.assertEqual([row["Action"] for row in self.plan(existing)], ["No Change"] * 3 + ["New Product"])
         result = self.project(existing)

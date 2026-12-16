@@ -25,7 +25,7 @@ from variants_research.research.local import (
     NeedsAI,
     Unresolved,
 )
-from variants_research.research.trial import Reader, research
+from variants_research.research.trial import Reader, _locate, research
 
 PAGE = "https://demo.invalid/ficha"
 
@@ -59,9 +59,36 @@ class ResearchOutcomeTests(unittest.TestCase):
             self.assertEqual(error.outcome, NOT_FOUND)
             self.assertIn("/search?q=002", error.page)
 
-    def test_other_reference_or_unread_controls_are_not_classified(self):
-        for page in (self.product("999"), self.product("002", '<select name="options[4]"></select>')):
-            self.assertEqual(getattr(self.outcome(anchor("pieza"), page), "outcome", ""), "")
+    def test_other_reference_is_not_found_but_unread_controls_require_review(self):
+        self.assertEqual(self.outcome(anchor("pieza"), self.product("999")).outcome, NOT_FOUND)
+        page = self.product("002", '<select name="options[4]"></select>')
+        self.assertEqual(getattr(self.outcome(anchor("pieza"), page), "outcome", ""), "")
+
+    def test_barcode_fallback_requires_literal_official_gtin(self):
+        from bs4 import BeautifulSoup
+
+        catalog = BeautifulSoup('<form role="search" action="/search">'
+                                '<input type="search" name="q"></form>', 'html.parser')
+        page = ('<meta property="og:type" content="product"><h1>Pieza</h1>'
+                '<script type="application/ld+json">'
+                '{"@type":"Product","gtin13":"0001234567890"}</script>')
+        reader = Mock(final_url=HOST + "/found")
+        reader.get.side_effect = [BeautifulSoup("Nada", 'html.parser'), BeautifulSoup(page, 'html.parser')]
+        report = {}
+        result = _locate(reader, catalog, SITE, {**ITEM, "Barcodes": "0001234567890"}, report)
+        self.assertTrue(result[2])
+        self.assertEqual([entry["identifier"] for entry in report["searches"]], ["002", "0001234567890"])
+
+    def test_blocked_lookup_is_not_not_found(self):
+        from bs4 import BeautifulSoup
+
+        reader = Mock()
+        reader.get.side_effect = ValueError("blocked")
+        catalog = BeautifulSoup('<form role="search" action="/search">'
+                                '<input type="search" name="q"></form>', 'html.parser')
+        with self.assertRaisesRegex(ValueError, "blocked") as error:
+            _locate(reader, catalog, SITE, ITEM, {})
+        self.assertNotIsInstance(error.exception, Unresolved)
 
 
 class ProductOutcomeTests(unittest.TestCase):
@@ -106,7 +133,8 @@ class ProductOutcomeTests(unittest.TestCase):
         result = self.run_sample({"001": NOT_FOUND})
         found, missing, untouched = (self.lines(result, slug)[0] for slug in ("g0", "g1", "g11"))
         self.assertEqual((found["Status"], found["Action"]), ("no_variants", "No Change"))
-        self.assertIn(PAGE, found["Status Detail"])
+        self.assertNotIn(PAGE, found["Status Detail"])
+        self.assertIn(PAGE, found["Information source"])
         self.assertEqual((missing["Status"], missing["Action"]), ("not_found", "No Change"))
         self.assertIn("No encontrado", missing["Status Detail"])
         self.assertEqual((untouched["Status"], untouched["Action"]), ("pending", ""))
@@ -121,7 +149,7 @@ class ProductOutcomeTests(unittest.TestCase):
         self.assertNotIn("Codex intente", text)
 
     def test_parent_with_one_page_per_variant_needs_review(self):
-        rows = [*parent("p", ("100", "101")), *(single(f"g{i}", f"{i:03d}", f"sku{i}") for i in range(11))]
+        rows = [*parent("p", ("100", "101")), *(single(f"g{i}", f"{i:03d}", f"APL{i:06d}") for i in range(11))]
         test_mixed_pilot.MixedPilotTests.write(type("Data", (), {"path": self.path, "rows": rows}))
         result = self.run_sample()
         first = self.lines(result, "p")[0]
@@ -147,7 +175,12 @@ class ProductOutcomeTests(unittest.TestCase):
         result = self.run_sample({f"{i:03d}": NOT_FOUND for i in range(12)})
         self.assertEqual((result["pilot"]["needs_ai"], result["pilot"]["processed"]), (0, 10))
         option = {o.key: o for o in shortcuts(*snapshot(self.root))}["2"]
-        self.assertEqual(option.actions[0]["slug"], "g10")
+        self.assertEqual(option.actions[0]["kind"], "run_export_batch")
+        from variants_research.exports.batch import next_group
+        from variants_research.exports.workflow import prepare
+
+        _, info, folder = prepare(self.path, self.runs)
+        self.assertEqual(next_group(info, folder)["slug"], "g10")
 
     def test_group_approval_only_touches_products_without_variants(self):
         self.evidence(("000", "x"), "F")

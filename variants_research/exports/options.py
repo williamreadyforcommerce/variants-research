@@ -7,6 +7,7 @@ import json
 import logging
 from datetime import UTC, datetime
 
+from ..catalog import digest
 from ..codex import Codex
 from ..policy import atomic, normalize
 from ..storage import atomic_json, read_json
@@ -49,13 +50,28 @@ logger = logging.getLogger(__name__)
 def apply_names(reports, folder):
     """Copia de los informes con los nombres ya revisados para este export."""
     saved = read_json(folder / FILE, {})
-    return [{**report, "variants": {ref: [(_names(saved, report["key"]).get(name, name), value)
+    families = family_data(reports)
+    return [{**report, "variants": {ref: [(_names(saved, report["key"], families[report["key"]]).get(name, name), value)
                                           for name, value in options]
                                     for ref, options in report["variants"].items()}} for report in reports]
 
 
-def _names(saved, key):
-    return saved.get(key, {}).get("names", {})
+def family_data(reports):
+    result = {}
+    for report in reports:
+        family = result.setdefault(report["key"], {"model": report["model"], "options": {}})
+        for options in report["variants"].values():
+            for name, value in options:
+                family["options"].setdefault(name, set()).add(value)
+    return {key: {"model": value["model"], "options": {name: sorted(values)
+                 for name, values in value["options"].items()}} for key, value in result.items()}
+
+
+def _names(saved, key, family=None):
+    entry = saved.get(key, {})
+    if family is not None and entry.get("facts") != digest(family):
+        return {}
+    return entry.get("names", {})
 
 
 def pending_names(info, folder, reports, products):
@@ -75,19 +91,23 @@ def pending_names(info, folder, reports, products):
             for name, value in options:
                 if value not in values.setdefault(name, []):
                     values[name].append(value)
-    return {key: family for key, family in families.items()
-            if key not in closed and not family["options"].keys() <= _names(saved, key).keys()}
+    canonical = family_data(reports)
+    return {key: canonical[key] for key, family in families.items()
+            if key not in closed and any(normalize(name) in VAGUE | {"size", "finishes"} for name in family["options"])
+            and not family["options"].keys() <= _names(saved, key, canonical[key]).keys()}
 
 
-def clarify(info, folder, reports, engine=None):
+def clarify(info, folder, reports, engine=None, *, selected=None):
     """Consulta los nombres pendientes en bloques. Una respuesta inservible los deja pendientes."""
     products = read_json(folder / "status.json")["products"]
     pending = list(pending_names(info, folder, reports, products).items())
+    if selected is not None:
+        pending = [(key, family) for key, family in pending if key in selected]
     for start in range(0, len(pending), BATCH):
         engine = engine or Codex()
         batch = {str(number): item for number, item in enumerate(pending[start:start + BATCH], 1)}
         data = [{"id": number, "product": family["model"],
-                 "options": [{"name": name, "values": values[:30]} for name, values in family["options"].items()]}
+                 "options": [{"name": name, "values": values} for name, values in family["options"].items()]}
                 for number, (_, family) in batch.items()]
         reply = engine.request(PROMPT + "\nDATOS\n" + json.dumps(data, ensure_ascii=False), SCHEMA)
         proposals = _proposals(reply, batch)
@@ -98,6 +118,7 @@ def clarify(info, folder, reports, engine=None):
         for number, (key, family) in batch.items():
             names = _accepted(family["options"], proposals[number])
             saved[key] = {"model": family["model"], "names": names, "proposed": proposals[number],
+                          "facts": digest(family),
                           "reviewed_at": datetime.now(UTC).isoformat()}
             count("option_groups_reviewed")
         atomic_json(folder / FILE, saved)
@@ -131,6 +152,7 @@ def _accepted(options, proposed):
 def name_changes(folder, reports):
     """Cambios aplicados, para el resumen."""
     saved = read_json(folder / FILE, {})
+    families = family_data(reports)
     return [{"model": saved[key]["model"], "from": current, "to": name}
             for key in dict.fromkeys(report["key"] for report in reports)
-            for current, name in _names(saved, key).items() if name != current]
+            for current, name in _names(saved, key, families[key]).items() if name != current]

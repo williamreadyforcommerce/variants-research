@@ -6,6 +6,7 @@ from pathlib import Path
 from ..research.local import NO_VARIANTS
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
+from .assistance import enqueue
 from .evidence import evidence_reports
 from .grouping import review_groups
 from .inventory import select_slug
@@ -33,11 +34,16 @@ def clarify_export(path, root, *, mapping=None, engine=None):
     with Run(root, "clarify_options", file=Path(path).name) as run:
         frame, info, folder = prepare(path, root, mapping)
         reports = evidence_reports(root)
-        engine, reviewed = review_groups(frame.to_dict("records"), info, folder, reports, engine)
-        clarify(info, folder, reports, engine)
-        _, _, result = refresh_plan(path, root, mapping)
-        result["grouping"]["reviewed"] = reviewed
-        run.data.update(result=result["status"], source_sha256=result["source_sha256"])
+        if engine is None:
+            _, _, result = refresh_plan(path, root, mapping)
+            result["assistance"] = enqueue(frame, info, folder, reports, root, resume=True)
+            run.data.update(result="queued")
+        else:
+            engine, reviewed = review_groups(frame.to_dict("records"), info, folder, reports, engine)
+            clarify(info, folder, reports, engine)
+            _, _, result = refresh_plan(path, root, mapping)
+            result["grouping"]["reviewed"] = reviewed
+            run.data.update(result=result["status"], source_sha256=result["source_sha256"])
     return save_metrics(result, run)
 
 

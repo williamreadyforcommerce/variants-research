@@ -9,11 +9,16 @@ from openpyxl.utils import get_column_letter
 
 from ..storage import atomic_json, read_json
 from .actions import plan_actions
+from .assistance import collect
+from .delivery import prepare_deliveries
 from .grouping import decisions, pending_groups, questions, single_reports
+from .information import annotate_sources
 from .options import apply_names, name_changes, pending_names
 from .outcomes import apply_outcomes
 from .status import apply_review
 from .tables import IDS, proposal_table, read_table, write_verified_csv
+from .titles import apply as apply_titles
+from .titles import questions as pending_titles
 
 NOTICE = ("Plan de acciones de prueba. Action vacía indica investigación pendiente. "
           "No se modificó el archivo original.")
@@ -26,12 +31,15 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
     selection = [target_slug] if target_slug is not None else target_slugs
     previous = read_json(folder / "plan.json", {}).get("explored_slugs", [])
     explored = list(dict.fromkeys([*previous, *(selection or [])]))
+    collect(frame, info, folder, reports, folder.parent.parent)
     asked = questions(frame.to_dict("records"), info, folder, reports)
     decided = decisions(asked, folder)
     output, changes, operations = plan_actions(frame, info,
                                                [*apply_names(reports, folder), *single_reports(asked, decided)],
                                                target_slugs=explored if selection else selection, prefer=explored)
     apply_outcomes(output, changes, operations, info, folder, decided)
+    apply_titles(output, changes, folder, reports)
+    annotate_sources(output, frame.to_dict("records"), info, folder, reports)
     output, changes, operations, ledger, cases = apply_review(frame, info, output, changes, operations, folder)
     for number, change in enumerate(changes, 2):
         change["output_row"] = number
@@ -42,6 +50,13 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
     write_excel(table, changes, info, excel_temp)
     if not read_table(excel_temp).equals(table):
         raise ValueError("La copia Excel no conserva los valores al volver a leerla")
+    pending = pending_names(info, folder, reports, ledger["products"])
+    blocked = {group["slug"] for report in reports if report["key"] in pending for group in info["groups"]
+               if group["brand"].casefold() == report["brand"].casefold()
+               and set(group["references"]) & report["variants"].keys()}
+    title_questions = pending_titles(info, folder, reports, rows=output)
+    blocked.update(title_questions)
+    deliveries, delivery_summary = prepare_deliveries(table, changes, info, ledger, cases, folder, blocked=blocked)
     requested = next((op for op in operations if op["slug"] == target_slug), None)
     scope_results = [op for op in operations if target_slugs is not None and op["slug"] in target_slugs]
     incomplete = ((requested and requested["status"] == "review")
@@ -59,9 +74,13 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
                "grouping": {"pending": len(pending_groups(asked, folder, ledger["products"]))},
                "provisional_slugs": True, "notice": NOTICE, "operations": operations,
                "csv_sha256": _sha256(temporary), "xlsx_sha256": _sha256(excel_temp)}
+    summary["deliveries"] = delivery_summary
+    summary["title_reviews"] = {"pending": len(title_questions)}
     # Preparar ambos formatos antes de sustituir cualquier resultado anterior.
     excel_temp.replace(excel)
     temporary.replace(target)
+    for staged, destination in deliveries:
+        staged.replace(destination)
     for name, data in (("cambios", changes), ("plan", summary), ("status", ledger), ("cases", cases)):
         atomic_json(folder / f"{name}.json", data)
     return summary
@@ -105,6 +124,7 @@ def write_excel(table, lineage, info, target):
                 if original is not None and source_index is not None:
                     cell._style = copy(original.cell(source_index + 2, column)._style)
         sheet.column_dimensions[get_column_letter(table.columns.get_loc("Status Detail") + 1)].width = 70
+        sheet.column_dimensions[get_column_letter(table.columns.get_loc("Information source") + 1)].width = 65
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
         book.save(target)

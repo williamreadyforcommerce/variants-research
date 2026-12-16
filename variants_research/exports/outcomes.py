@@ -16,14 +16,17 @@ SEPARATE_TEXT = ("Sus variantes están en fichas separadas y sin opciones: la we
 
 # Motivo técnico -> (explicación, si Codex puede resolverlo).
 REASONS = {
+    "No encontrado por part number o barcode": (
+        "No encontrado por part number o barcode en la web oficial. "
+        "Se conserva sin cambios, pendiente de otra validación futura.", False),
     "no publica opciones": (
         "Ficha oficial encontrada, sin opciones para elegir. No confirma que sea un producto único.", False),
     "Sin resultados en el buscador oficial": (
         "No encontrado en la web oficial: su buscador no devuelve nada para la referencia. "
-        "Puede estar descontinuado o publicado con otra referencia.", False),
+        "Se conserva sin cambios, pendiente de otra validación futura.", False),
     "Varios resultados en el buscador oficial": (
         "No encontrado con certeza en la web oficial: su buscador devuelve varios productos "
-        "y ninguno queda identificado con la referencia.", False),
+        "y ninguno queda identificado con la referencia. Pendiente de otra validación futura.", False),
     "Sin combinaciones estructuradas verificables": (
         "La página oficial encontrada no identifica la referencia o muestra opciones que el programa "
         "todavía no sabe leer.", False),

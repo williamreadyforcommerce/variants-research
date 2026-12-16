@@ -68,7 +68,7 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(rows[0], {**original, "SKU": "", "Part Numbers": "", "Barcodes": "", "Action": "Re-Create"})
         self.assertEqual([r["Title"] for r in rows[1:]], ["Color-001", "Color-002"])
         self.assertEqual([r["Action"] for r in rows], ["Re-Create", "New Product", "New Product"])
-        self.assertEqual(rows[1]["SKU"], original["SKU"])
+        self.assertEqual(rows[1]["SKU"], original["SKU"] + "-V1")
 
     def test_unchanged_verified_family_is_no_change(self):
         original = self.canonical_parent()
@@ -186,7 +186,7 @@ class ActionTests(unittest.TestCase):
         from variants_research import main
         self.write([single(), single("other", "009", "0009")])
         self.evidence(report())
-        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.exports.workflow.Codex") as engine:
+        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.codex.Codex") as engine:
             status = main.main(["--input", str(self.path), "--investigate-export", "--product-number", "1"])
             self.assertEqual(status, 0)
             engine.assert_not_called()
@@ -251,7 +251,7 @@ class ActionTests(unittest.TestCase):
 
     def test_selected_single_is_first_child_even_when_other_single_occurs_earlier(self):
         other = single("other", "002", "0002")
-        target = single("target", "001", "0001")
+        target = single("target", "001", "APL000001")
         self.write([other, target])
         self.evidence(report())
         _, rows = self.run_plan(slug="target")

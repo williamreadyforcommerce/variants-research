@@ -12,7 +12,7 @@ from variants_research.exports.audit import clarify_export, decide, review_case
 from variants_research.exports.summary import summary_lines
 from variants_research.exports.workflow import workflow
 from variants_research.portal.commands import command
-from variants_research.portal.shortcuts import describe, shortcuts
+from variants_research.portal.shortcuts import shortcuts
 from variants_research.portal.state import snapshot
 
 
@@ -93,21 +93,21 @@ class OptionNameTests(unittest.TestCase):
         clarify_export(self.path, self.runs, engine=engine)
         engine.request.assert_not_called()
 
-    def test_codex_key_offers_names_first_and_then_the_rest(self):
+    def test_codex_key_prioritizes_research_without_waiting_for_names(self):
         result = workflow(self.path, self.runs)
-        self.assertIn("Pulsa 2", "\n".join(summary_lines(result)))
+        self.assertIn("Solicita que Codex", "\n".join(summary_lines(result)))
         option = {o.key: o for o in shortcuts(*snapshot(self.root))}["2"]
-        self.assertIn("nombres de opción de 1 grupo", describe(option))
-        self.assertIn("--clarify-options", command(option.actions[0], self.root))
+        self.assertEqual(option.actions[0]["kind"], "run_export_batch")
+        self.assertIn("--run-export-batch", command(option.actions[0], self.root))
         clarify_export(self.path, self.runs, engine=self.engine())
         option = {o.key: o for o in shortcuts(*snapshot(self.root))}["2"]
-        self.assertEqual(option.actions[0]["kind"], "investigate_export")
+        self.assertEqual(option.actions[0]["kind"], "run_export_batch")
 
     def test_cli_mode(self):
         with (patch("variants_research.main.ROOT", self.root), patch("builtins.print"),
               patch("variants_research.exports.options.Codex", return_value=self.engine()) as codex):
             self.assertEqual(main.main(["--input", str(self.path), "--clarify-options"]), 0)
-            codex.assert_called_once()
+            codex.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .catalog import digest, local_sample, sample
 from .codex import Codex, CodexUnavailable
+from .exports.assistance import resume as resume_assistance
 from .exports.audit import clarify_export, decide, review_case
 from .exports.families import export_family
 from .exports.pilot import prepare_pilot, run_pilot
@@ -89,6 +90,9 @@ def parse_args(argv=None):
     cli.add_argument("--report", type=Path, help="Aplicar evidencia confirmada a un XLSX sin navegar")
     cli.add_argument("--fields", type=Path, help="JSON de columnas adicionales con rol parent o retail")
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--run-export-batch", action="store_true", help="Recorrer pendientes por lote")
+    cli.add_argument("--batch-size", type=int, default=20, help="Productos del lote")
+    cli.add_argument("--all-pending", action="store_true", help="Recorrer todos los pendientes")
     mode.add_argument("--inspect-export", action="store_true", help="Inventariar CSV/XLSX mixto sin IA")
     mode.add_argument("--reconcile-export", action="store_true",
                       help="Reconstruir propuesta completa con informes locales")
@@ -137,6 +141,10 @@ def main(argv=None):
 
 def _mode(args):
     """Elige el modo y rechaza opciones que pertenecen a otro."""
+    if args.run_export_batch:
+        return _export_batch
+    if args.all_pending or args.batch_size != 20:
+        raise ValueError("Las opciones de lote requieren --run-export-batch")
     if args.local and not (args.investigate_export or args.run_mixed_pilot):
         raise ValueError("--local requiere --investigate-export o --run-mixed-pilot")
     if args.metrics:
@@ -179,7 +187,18 @@ def _report(args, result, *, omit):
 
 
 def _engine(args):
-    return LocalReviewer() if args.local else None
+    return LocalReviewer()
+
+
+def _export_batch(args):
+    from .exports.batch import run_batch
+
+    if not args.input or args.slug or args.product_number or args.refresh or args.retry_review or args.report:
+        raise ValueError("El lote requiere --input y tamaño opcional")
+    result = run_batch(args.input, ROOT / "runs", size=None if args.all_pending else args.batch_size,
+                       assist=not args.local, mapping=args.fields)
+    _report(args, result, omit={"operations", "scope_results"})
+    return _exit_code(result)
 
 
 def _exit_code(result):
@@ -234,7 +253,10 @@ def _mixed_pilot(args):
         size = 12 if args.pilot_size is None else args.pilot_size
         _print(prepare_pilot(args.input, ROOT / "runs", size=size, mapping=args.fields))
         return 0
-    result = run_pilot(args.input, ROOT / "runs", args.pilot_manifest, mapping=args.fields, engine=_engine(args))
+    if not args.local:
+        resume_assistance(ROOT / "runs")
+    result = run_pilot(args.input, ROOT / "runs", args.pilot_manifest, mapping=args.fields, engine=_engine(args),
+                       assist=not args.local)
     _report(args, result, omit={"operations", "scope_results"})
     return _exit_code(result)
 
@@ -251,9 +273,12 @@ def _mixed_export(args):
         _print(info, omit={"groups", "rules"})
         print(folder / "inventario.json")
         return 0
+    if args.investigate_export and not args.local:
+        resume_assistance(ROOT / "runs")
     result = workflow(args.input, ROOT / "runs", slug=args.slug, product_number=args.product_number,
                       investigate=args.investigate_export, mapping=args.fields,
-                      retry=args.retry_review, refresh=args.refresh, engine=_engine(args))
+                      retry=args.retry_review, refresh=args.refresh, engine=_engine(args),
+                      assist=args.investigate_export and not args.local)
     _report(args, result, omit={"operations"})
     return _exit_code(result)
 
@@ -277,7 +302,7 @@ def _apply_report(args):
 def _single_trial(args):
     if args.limit not in (None, 1):
         raise ValueError("El ensayo XLSX solo admite un producto.")
-    report = trial(args.input, args.brand, ROOT / "runs", Codex(), refresh=args.refresh, gap=args.gap,
+    report = trial(args.input, args.brand, ROOT / "runs", LocalReviewer(), refresh=args.refresh, gap=args.gap,
                    export=lambda report, target: export_family(args.input, report, target, args.fields))
     _print(report)
     return 2 if report["status"] == "review" else 0

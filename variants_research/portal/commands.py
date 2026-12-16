@@ -5,11 +5,11 @@ from ..paths import PROJECT
 from ..policy import literal
 
 EXPORT_MODES = {"inspect_export", "reconcile_export", "investigate_export", "prepare_mixed_pilot",
-                "run_mixed_pilot", "review_export", "metrics", "clarify_options"}
+                "run_mixed_pilot", "review_export", "metrics", "clarify_options", "run_export_batch"}
 FILE_KINDS = {"research", "refresh", "pilot", "export"} | EXPORT_MODES
 # Consultan sitios externos y usan la cuota de Codex, salvo las acciones marcadas `local`.
 EXTERNAL_KINDS = {"research", "refresh", "pilot", "brand", "investigate_export", "run_mixed_pilot",
-                  "clarify_options"}
+                  "clarify_options", "run_export_batch"}
 
 
 def command(action, root=PROJECT):
@@ -41,6 +41,14 @@ def command(action, root=PROJECT):
 def _export_options(action, root):
     kind = action["kind"]
     options = ["--" + kind.replace("_", "-")]
+    if kind == "run_export_batch":
+        if action.get("all_pending"):
+            options.append("--all-pending")
+        else:
+            size = action.get("batch_size", 20)
+            if type(size) is not int or size < 1:
+                raise ValueError("El tamaño del lote debe ser un entero positivo")
+            options.append("--batch-size=" + str(size))
     if action.get("slug"):
         options.append("--slug=" + action["slug"])
     if action.get("refresh"):

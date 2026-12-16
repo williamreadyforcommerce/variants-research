@@ -2,9 +2,10 @@
 import re
 from collections import defaultdict
 
-from ..catalog import MAX_OPTIONS
+from ..catalog import MAX_OPTIONS, digest
 from ..policy import literal, normalize
 from .inventory import child_indexes
+from .skus import VariantSKUs, converted_sku
 from .tables import (
     ACTION_VALUES,
     IDS,
@@ -62,9 +63,12 @@ class ActionPlanner:
         self.group_actions, self.group_evidence = defaultdict(set), defaultdict(set)
         self.verified, self.donors = set(), set()
         self.conversions, self.updates = {}, {}  # fila de origen -> informes que lo acreditan
+        self.skus = VariantSKUs(self.source)
+        self.assigned_skus = {}
 
     def build(self):
         destinations = self._choose_destinations()
+        self._prepare_skus(destinations)
         self._discard_dependents(destinations)
         valid = {key: dest for key, dest in destinations.items() if key not in self.invalid}
         for key, dest in valid.items():
@@ -77,6 +81,34 @@ class ActionPlanner:
         output, lineage = self._rows()
         validate_plan(self.source, output, lineage, self.info)
         return output, lineage, operations
+
+    def _prepare_skus(self, destinations):
+        """Comprueba cada familia antes de cambiar filas; una base ambigua no genera altas."""
+        pending = {}
+        for key, dest in destinations.items():
+            family = self.families[key]
+            if family["kind"] == "single":
+                continue
+            anchor = self.row_group[dest["template_index"]]
+            converted = dest["root_index"] is None and anchor["kind"] == "single"
+            own_ref = self.source[dest["template_index"]]["Part Numbers"]
+            refs = [ref for ref in family["variants"]
+                    if not self._owners(family, ref) or (converted and ref == own_ref)]
+            if not refs:
+                continue
+            try:
+                rows = ([self.source[dest["template_index"]]] if converted else
+                        [self.source[i] for i in child_indexes(anchor)])
+                sequence = self.skus.sequence(rows, converted=converted)
+                refs.sort(key=lambda ref: (ref != own_ref if converted else False, ref))
+                pending[key] = sequence, refs
+            except ValueError as error:
+                self.invalid[key] = str(error)
+        self._discard_dependents(destinations)
+        for key, (sequence, refs) in pending.items():
+            if key not in self.invalid:
+                self.assigned_skus.update({(key, ref): sku for ref, sku in
+                                           zip(refs, self.skus.allocate(sequence, len(refs)), strict=True)})
 
     # --- Familias y selección -------------------------------------------------
 
@@ -249,7 +281,7 @@ class ActionPlanner:
             return converted and ref != template_ref, min(self._owners(family, ref), default=len(self.source))
 
         for ref in sorted(family["variants"], key=position):
-            self._place_variant(family, ref, dest["slug"], anchor)
+            self._place_variant(family, ref, dest["slug"], anchor, self.assigned_skus.get((key, ref)))
         self.group_actions[anchor["slug"]].add("family")
         self.verified |= dest["owners"]
 
@@ -268,7 +300,7 @@ class ActionPlanner:
             root["Title"] = family["model"]
             self._add(anchor, root, template_index=index, role="new_parent")
 
-    def _place_variant(self, family, ref, slug, anchor):
+    def _place_variant(self, family, ref, slug, anchor, sku=None):
         options = family["variants"][ref]
         index = next(iter(self._owners(family, ref)), None)
         old = self.source[index] if index is not None else None
@@ -284,6 +316,8 @@ class ActionPlanner:
                 return
         child.update(dict.fromkeys(["Brands", *role_columns(self.roles, "parent")], ""))
         child["Title"] = _variant_title(options)
+        if sku is not None:
+            child["SKU"] = sku
         self._add(anchor, child, copied_from_index=index, role="new_child")
         if index is not None and index not in self.conversions:
             self._retire(index)
@@ -446,6 +480,13 @@ def _check_originals(source, output, lineage, roles):
             if (_without(row, *editable) != _without(source[index], *editable) or row["Action"] != "New Product"
                     or not origin.get("conversion_evidence")):
                 raise ValueError("Una fila original actualizada solo puede cambiar título y opciones, con evidencia")
+        elif origin.get("role") == "updated_parent":
+            review = origin.get("title_review", {})
+            data = review.get("data", {})
+            if (_without(row, "Action", "Title", *REPORTED) != _without(source[index], "Action", "Title", *REPORTED)
+                    or row["Action"] != "Re-Create" or review.get("facts") != digest(data)
+                    or row["Title"] not in data.get("candidates", [])):
+                raise ValueError("Un parent revisado solo puede cambiar su título con evidencia")
         elif any(row[column] != value for column, value in _without(source[index], "Action", *REPORTED).items()):
             raise ValueError("Una fila original fue modificada; solo puede cambiar Action")
     if len(originals) != len(source):
@@ -480,16 +521,17 @@ def _check_new_variants(output, new_rows):
 
 
 def _check_conversion(index, source, output, lineage, group, roles):
-    """Los datos core del single convertido pasan intactos a su primera hija."""
+    """Conserva el core en la primera hija, con la sustitución SKU APL aprobada."""
     if group["kind"] != "single" or index != group["indexes"][0]:
         raise ValueError("Solo se puede convertir la fila de un single")
     position = next(i for i, origin in enumerate(lineage) if origin.get("source_index") == index)
     slug = output[position]["Slug"]
     copies = [i for i, origin in enumerate(lineage)
               if origin.get("copied_from_index") == index and output[i]["Action"] == "New Product"]
-    specific = [*IDS, *role_columns(roles, "retail")]
+    specific = [*IDS[1:], *role_columns(roles, "retail")]
     if (len(copies) != 1 or output[copies[0]]["Slug"] != slug or output[copies[0]]["Brands"]
-            or any(output[copies[0]][column] != source[index][column] for column in specific)):
+            or any(output[copies[0]][column] != source[index][column] for column in specific)
+            or not converted_sku(source[index]["SKU"], output[copies[0]]["SKU"])):
         raise ValueError("Los datos core del single deben conservarse en una única hija nueva")
     siblings = sum(1 for row, origin in zip(output, lineage, strict=True)
                    if origin.get("source_index") is None and row["Slug"] == slug and row["Part Numbers"])

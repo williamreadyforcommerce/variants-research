@@ -13,7 +13,7 @@ OPTIONS = [f"Option {i} {kind}" for i in range(1, MAX_OPTIONS + 1) for kind in (
 IDS = ["SKU", "Part Numbers", "Barcodes"]
 BASE_COLUMNS = ["Slug", "Title", *OPTIONS, "Brands", *IDS]
 COLUMNS = [*BASE_COLUMNS, "Action"]
-REPORTED = ("Status", "Status Detail")  # las escribe el programa; nunca se leen como avance
+REPORTED = ("Status", "Status Detail", "Information source")  # no acreditan avance recibido
 ACTION_VALUES = {"", "New Product", "Delete", "No Change", "Re-Create"}
 # Valores que no expresan una operación pendiente de aplicar en el PIM.
 SETTLED_ACTIONS = {"", "No Change"}
@@ -134,7 +134,7 @@ def pairs(row):
 
 def proposal_table(rows, columns):
     """Tabla de salida con las columnas de origen y el estado del programa al final si falta."""
-    return pd.DataFrame(rows, columns=[*columns, *(name for name in REPORTED if name not in columns)], dtype=str)
+    return pd.DataFrame(rows, columns=[*columns, *(name for name in REPORTED if name not in columns)], dtype=str).fillna("")
 
 
 def write_verified_csv(table, temporary):

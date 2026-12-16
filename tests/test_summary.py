@@ -35,7 +35,7 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("8 por revisar", text)
         self.assertIn("3 variantes por Color · 1 nueva · reúne 2 productos en uno", text)
         self.assertIn("2 productos actuales quedarían en 1", text)
-        self.assertIn("2 ya las tienes y 1 son nuevas (1 sin SKU asignado)", text)
+        self.assertIn("2 ya las tienes y 1 son nuevas", text)
         self.assertNotIn("Título nuevo", text)
         self.assertIn("necesitan una decisión tuya", text)
         self.assertNotIn("intente resolver", text)
@@ -43,7 +43,7 @@ class SummaryTests(unittest.TestCase):
 
     def test_codex_is_suggested_only_when_it_can_help(self):
         text = self.run_sample("Las fichas separadas por modelo requieren interpretación")
-        self.assertIn("Pulsa 2 para que Codex intente resolver 10", text)
+        self.assertIn("Solicita que Codex intente resolver 10", text)
         self.assertEqual(explain("motivo desconocido"), ("motivo desconocido", False))
 
     def test_existing_variants_rewritten_are_reported(self):

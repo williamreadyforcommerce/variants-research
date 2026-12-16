@@ -1,5 +1,31 @@
 # Registro de pruebas de Apollo
 
+## Recuperación de acceso y selección de siguiente producto · 0.2.20
+
+Se reprodujo el atasco en 589110: los fallos se guardaban en pendientes_ia, pero la opción 2 solo excluía progreso, de modo que volvía al mismo producto. Además, temporary se cacheaba durante 24 horas. Se unificó la exclusión de intentos, se añadió una acción separada de revalidación con refresh y se redujo a un minuto la caché temporal, manteniendo las protecciones de bloqueos/challenges. Los HTTP 5xx se consideran temporales. Los fallos de acceso quedan para revisión, incluidos los intentos heredados guardados sin progreso, y no cuentan como productos no encontrados.
+
+Se verificó con el archivo actual que la siguiente selección es apl191226 y que apl204381 queda en la acción de recuperación. Pasaron 34 pruebas de navegación, resultados y atajos. El portal abierto conserva el bloqueo de sesión; sus exports se regeneran al volver a abrir y consultar la propuesta, sin sobrescribir una sesión activa.
+
+## Dos entregas y enlaces separados · 0.2.18
+
+La propuesta actual se reconstruyó exclusivamente con evidencia guardada, sin consultas de IA ni navegación. Se generaron `resultados_completos.csv` (132 filas) y `requieren_revision.csv` (16 filas), dentro del mismo alcance `export-77bc29318b626052`. La segunda entrega contiene cinco productos no encontrados y GRP Tube pendiente de aprobación. Las 316 filas de los 251 productos aún pendientes se excluyen de ambas entregas. La propuesta interna conserva sus 464 filas y su trazabilidad completa.
+
+`Information source` contiene URLs por referencia; los parents reúnen los enlaces de sus hijas. Los no encontrados incluyen el buscador consultado. Si falta un enlace directo en un intento incompleto se usa la URL del error o de la última visita registrada, sin convertirlo en resultado completo. Las notas de revisión no contienen URLs. El archivo de completos conserva Action y los enlaces, sin Status ni Status Detail; el de revisión conserva estado y notas. Esto no marca automáticamente productos como validated ni ejecuta operaciones en el PIM.
+
+Se verificó que ambos archivos tienen Slugs disjuntos, que cada fila completa tiene enlace, que no se pierde ninguna fila al sumar las dos entregas y las pendientes, y que el archivo original mantiene su huella. La suite completa aprobó 204 pruebas; seis pruebas específicas adicionales/actualizadas cubren clasificación, casos conectados con donante y destino, Delete/alta unidos, ausencia de enlaces, aprobación de agrupaciones propuestas por IA y correspondencia de fuentes por variante. Ruff y diff-check sin incidencias. La medición y optimización de Codex permanecen pendientes para su etapa del roadmap.
+
+## SKU APL y revisión real de Codex · reglas v1.10 · 0.2.17
+
+Las dos muestras, 24 productos seleccionados, se reconstruyeron en una sola propuesta con las reglas nuevas. Se reutilizó la evidencia guardada y se consultó la web oficial cuando la caché no bastaba, manteniendo la pausa mínima de seis segundos. Resultado: nueve productos con variantes demostradas, nueve con ficha sin opciones, cinco no encontrados por identificadores y un grupo para revisión de pertenencia. Los no encontrados se conservan con `No Change`, pendientes de otra validación futura; los errores de acceso no se convierten en ausencias.
+
+Codex real revisó los nombres de opción de nueve familias. Propuso, entre otros, `Buttons`, `Amperage`, `Length` y `Rotation Direction`, sin alterar valores ni referencias. También revisó GRP Tube (589702 y 589701) y propuso conservar el grupo: las fichas oficiales describen el mismo tubo con distinta longitud. Las respuestas quedaron guardadas en `opciones.json` y `agrupacion.json`; ninguna equivale a aprobación del responsable.
+
+La propuesta contiene 464 filas y 82 registros de variante con `New Product`, incluyendo altas y actualizaciones en su propia fila. Todos tienen SKU. Se verificaron seis conversiones de single a parent, conservación de los demás datos core, ausencia de SKU activos duplicados, igualdad literal entre CSV y Excel y huella intacta del origen. Las filas de traslado con Delete siguen conservadas. Los SKU de variantes realmente nuevas siguen el estilo de sus hermanas; la primera hija de un single convertido usa su base original más `-V` y consecutivo libre.
+
+Estado por productos de origen: 35 `researched`, nueve `no_variants`, cinco `not_found` y 251 `pending`. Los 35 incluyen singles incorporados a familias; no representan 35 grupos nuevos investigados. Ningún producto está validado. Salidas: `runs/exports/export-77bc29318b626052/catalogo_propuesto.csv` y `.xlsx`. El alcance anterior se conserva para trazabilidad, sin trasladar aprobaciones a las reglas nuevas.
+
+Validación automática: **199 pruebas aprobadas**, Ruff sin incidencias y `git diff --check` sin errores. Incluye ambos estilos de sufijo, saltos por colisiones en otros productos, repetición determinista, familias con SKU ambiguos, traslado de SKU existentes, búsquedas por barcode literal y distinción de bloqueos frente a no encontrados. La prueba real de Codex se ejecutó separada de las pruebas automáticas.
+
 ## Ensayo de las reglas v1.9 · 0.2.16
 
 Las dos muestras se evaluaron en una copia, con las páginas guardadas y sin red. Los 5 productos no encontrados quedan en `No Change` con su nota. GRP Tube es el único grupo que necesita la revisión de la IA. Con respuestas simuladas se probaron ambos resultados: conservar el grupo y pasar sus dos variantes a single. En los dos casos no se pierde ni duplica ningún SKU. La respuesta real de Codex sigue sin probar.
@@ -127,3 +153,32 @@ La huella SHA-256 del CSV de prueba con 15 productos es `d59eaccf99311e27fd2c674
 ## Pendiente para el piloto
 
 Seleccionar entre 10 y 20 productos elegibles del export completo. Acordar los SKU nuevos, clasificar los campos comerciales adicionales y validar el CSV frente a una plantilla aceptada por el PIM. Durante el piloto se medirán latencia y consumo y se contrastará cada familia con su fuente.
+
+
+## Asistencia en segundo plano · 0.2.19
+
+La investigación normal del export mixto utiliza el validador local. Codex interviene en conversación del portal, nombres de opción ambiguos, títulos de parents contrastados con nombres oficiales y agrupaciones cuyas referencias oficiales aparecen en fichas sin opciones. La identificación de una marca nueva y la autorización de su sitio siguen siendo una preparación explícita anterior a investigar. Los no encontrados y errores de acceso no se mandan a Codex para inventar evidencia.
+
+Continuar con Codex mantiene la investigación y encola las revisiones sin esperar al modelo. Un único trabajador oculto procesa copias inmutables de las tareas. Solo el proceso principal incorpora respuestas compatibles en el siguiente punto seguro: al continuar, reconstruir o consultar la propuesta. El trabajador nunca modifica la propuesta, las evidencias originales ni el estado de investigación. Continuar sin IA deshabilita el encolado de nuevas consultas.
+
+Hay un presupuesto de seis consultas por turno; cada consulta puede agrupar hasta 10 grupos o 20 familias de opciones/títulos. No se habilitan dos llamadas simultáneas a IA: la concurrencia es entre investigación y asistencia. La cola durable evita solicitudes duplicadas y conserva pendientes ante cuota, sesión o respuesta incompleta. Continuar con Codex permite reanudar la asistencia pausada. Las respuestas tardías se descartan si cambiaron los hechos. El caché de nombres está vinculado a nombres y valores; no se reutiliza tras modificar esa evidencia.
+
+Los títulos sugeridos solo pueden elegir nombres de familia acreditados; Python conserva SKU, referencias, barcodes y opciones y registra el cambio del título. Los grupos propuestos siguen requiriendo aprobación. La navegación conserva su pausa mínima de seis segundos y nunca se paraleliza por esta asistencia. Se registran llamadas y duración por escenario; tokens y cuota restante permanecen desconocidos, sin estimaciones ficticias.
+
+Las pruebas automáticas deshabilitan el arranque real mediante VARIANTS_ASSISTANCE_AUTOSTART=0. Las rutas históricas de demo/piloto configurable se conservan como herramientas de ensayo; el flujo de producción descrito corresponde al export mixto del portal.
+
+Pruebas específicas: deduplicación, aislamiento del archivo vivo, descarte de evidencia modificada, cuota agotada sin frenar reconstrucción, respuesta inválida sin repetición automática, lanzamiento sin wait/communicate y límite de consultas. También título restringido a la familia oficial. La prueba real separada completó una tarea y la recolección dejó cero nombres/títulos pendientes, manteniendo 132 filas completas y 16 de revisión.
+
+
+## Portal y lotes · 0.2.21
+
+La pantalla inicial solo ofrece 1: Script sin IA, y 2: Script con IA asistente. Tras elegir el archivo, 1 ejecuta todos los pendientes y 2 un lote: Enter acepta 20, o se escribe una cantidad personalizada. Escribe salir para cerrar; resultados, estado, roadmap y solicitudes en texto siguen disponibles. No aparece la lista avanzada de la antigua opción 7.
+
+Los lotes recorren productos elegibles aún no intentados, reutilizando el estado del programa y guardando cada resultado. Los casos sin evidencia, no encontrados o con errores previos conservan su revisión separada. Un bloqueo/challenge/cooldown detiene el lote; tres fallos de acceso consecutivos también lo detienen. No significa que todos los productos hayan quedado resueltos: el resumen distingue el final del alcance y las revisiones pendientes. Ctrl+C conserva el avance; la siguiente ejecución selecciona pendientes sin repetir los intentos guardados.
+
+El modo asistido mantiene la investigación local y encola revisiones sin esperar a Codex. El modo sin IA no encola nuevas consultas; un trabajador ya iniciado puede terminar su trabajo anterior. No se ejecutó un lote nuevo sobre Lewmar durante esta implementación.
+
+CLI: python -m variants_research.main --input files/export.xlsx --run-export-batch --batch-size 20
+Completo: sustituir --batch-size 20 por --all-pending. Añadir --local para deshabilitar nuevas consultas de IA.
+
+Pruebas sin red: tamaño y reanudación, parada por tres errores, bloqueo inmediato y guardado al interrumpir. El portal comprueba dos modos y selección de alcance/cantidad.

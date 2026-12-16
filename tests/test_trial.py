@@ -58,6 +58,15 @@ class TrialTests(unittest.TestCase):
                 self.reader.get(SITE["catalog"])
         self.browser.read.assert_called_once()
 
+    def test_temporary_stop_expires_but_block_is_preserved(self):
+        db = self.reader.db
+        db.execute("INSERT INTO stops(url,status,stamp) VALUES(?, 'temporary', datetime('now','-5 minutes'))",
+                   (SITE["catalog"],))
+        db.commit()
+        self.browser.read.return_value = {"status": "ok", "html": "<h1>Recovered</h1>"}
+        self.assertEqual(self.reader.get(SITE["catalog"]).h1.text, "Recovered")
+        self.assertIsNone(db.execute("SELECT 1 FROM stops WHERE url=?", (SITE["catalog"],)).fetchone())
+
     def test_compare_listings_and_resume(self):
         pages = [anchor("example") + '<meta property="og:site_name" content="Demo">'
                  '<form role="search" action="/search"><input type="search" name="q"></form>',

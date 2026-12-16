@@ -5,23 +5,25 @@ from variants_research.review import decision
 
 def business_records(path):
     """Las pruebas de conservación comparan datos del catálogo, sin la nueva metadata Status."""
-    return read_table(path).drop(columns=["Status", "Status Detail"], errors="ignore").to_dict("records")
+    return read_table(path).drop(columns=["Status", "Status Detail", "Information source"], errors="ignore").to_dict("records")
 
 
 def row(**values):
     return {**dict.fromkeys(COLUMNS, ""), **values}
 
 
-def single(slug="one", ref="001", sku="0001", **extra):
+def single(slug="one", ref="001", sku="APL000001", **extra):
     return row(Slug=slug, Title="General " + slug, Brands="Marca", SKU=sku,
                **{"Part Numbers": ref, "Barcodes": "000009", **extra})
 
 
 def parent(slug="family", refs=("001", "002"), **extra):
     rows = [row(Slug=slug, Title="General", Brands="Marca", **extra)]
-    rows += [row(Slug=slug, Title="Anterior " + ref, SKU="SKU-" + ref,
+    base = "APL" + refs[0].zfill(6)
+    rows += [row(Slug=slug, Title="Anterior " + ref, SKU=f"{base}-V{number}",
                  **{"Part Numbers": ref, "Barcodes": "000" + ref,
-                    "Option 1 Name": "Color", "Option 1 Value": "Old-" + ref}) for ref in refs]
+                    "Option 1 Name": "Color", "Option 1 Value": "Old-" + ref})
+             for number, ref in enumerate(refs, 1)]
     return rows
 
 

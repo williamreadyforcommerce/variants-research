@@ -22,7 +22,7 @@ class GroupingTests(unittest.TestCase):
     lines = test_outcomes.ProductOutcomeTests.lines
 
     def sample(self, refs=("100", "101", "102"), outcomes=None):
-        self.rows = [*parent("p", refs), *(single(f"g{i}", f"{i:03d}", f"sku{i}") for i in range(11))]
+        self.rows = [*parent("p", refs), *(single(f"g{i}", f"{i:03d}", f"APL{i:06d}") for i in range(11))]
         test_mixed_pilot.MixedPilotTests.write(self)
         return self.run_sample(outcomes)
 
@@ -46,8 +46,8 @@ class GroupingTests(unittest.TestCase):
         self.assertIn("la IA", row["Status Detail"])
         self.assertIn("si 1 producto está bien agrupado", "\n".join(summary_lines(result)))
         option = {o.key: o for o in shortcuts(*snapshot(self.root))}["2"]
-        self.assertEqual(option.actions[0]["kind"], "clarify_options")
-        self.assertIn("agrupación de 1 producto", describe(option))
+        self.assertEqual(option.actions[0]["kind"], "run_export_batch")
+        self.assertIn("IA asistente", describe(option))
 
     def test_a_single_is_never_sent_to_the_ai(self):
         self.sample()
@@ -86,7 +86,7 @@ class GroupingTests(unittest.TestCase):
         table = [r for r in self.lines_by_ref(result, "102") if r["Action"] == "New Product"]
         self.assertEqual(len(table), 1)
         new = table[0]
-        self.assertEqual((new["SKU"], new["Barcodes"], new["Brands"]), ("SKU-102", "000102", "Marca"))
+        self.assertEqual((new["SKU"], new["Barcodes"], new["Brands"]), ("APL000100-V3", "000102", "Marca"))
         self.assertEqual((new["Option 1 Name"], new["Option 1 Value"]), ("", ""))
         self.assertTrue(new["Slug"].startswith("p--vr-"))
         self.assertTrue(new["Title"].startswith("Marca - "))
@@ -128,7 +128,7 @@ class GroupingTests(unittest.TestCase):
         engine = self.engine()
         clarify_export(self.path, self.runs, engine=engine)
         engine.request.assert_not_called()
-        with self.trial({"102": NOT_FOUND}), patch("variants_research.exports.workflow.Codex"):
+        with self.trial({"102": NOT_FOUND}), patch("variants_research.codex.Codex"):
             from variants_research.research.local import LocalReviewer
             result = workflow(self.path, self.runs, slug="p", investigate=True, refresh=True, engine=LocalReviewer())
         self.assertEqual(result["grouping"]["pending"], 1)

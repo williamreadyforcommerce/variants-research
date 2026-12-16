@@ -42,6 +42,13 @@ def read_one(path):
             if cell.data_type != "s" or not literal(cell.value):
                 raise ValueError("Se requiere texto literal en " + name)
             result[name] = cell.value
+        if "Barcodes" in keys:
+            if keys.count("Barcodes") != 1:
+                raise ValueError("Columna duplicada Barcodes")
+            cell = row[keys.index("Barcodes")]
+            if cell.value is not None and (cell.data_type != "s" or not literal(cell.value)):
+                raise ValueError("Se requiere texto literal en Barcodes")
+            result["Barcodes"] = cell.value or ""
         if any(str(k).startswith("Option ") and c.value is not None for k, c in zip(keys, row, strict=False)):
             raise ValueError("Ya existen opciones en el producto.")
         return result
@@ -89,7 +96,8 @@ class Reader:
             raise ValueError("Destino ausente, externo o límite de páginas alcanzado.")
         prior = self.db.execute("SELECT body FROM html WHERE url=? AND stamp>=datetime('now','-1 day')",
                                 (url,)).fetchone()
-        stop = self.db.execute("SELECT status FROM stops WHERE url=? AND stamp>=datetime('now','-1 day')",
+        stop = self.db.execute("SELECT status FROM stops WHERE url=? AND stamp>=datetime('now', "
+                               "CASE WHEN status='temporary' THEN '-1 minute' ELSE '-1 day' END)",
                                (url,)).fetchone()
         if self.refresh and url not in self.seen:
             prior = stop = None
@@ -225,13 +233,46 @@ def analyze(doc, brand="", host=""):
     return info, records
 
 
-def _found_links(links, url):
-    if not links:
-        raise Unresolved("Sin resultados en el buscador oficial para la referencia.", NOT_FOUND, url)
-    if len(links) > 2:
-        raise Unresolved("Varios resultados en el buscador oficial y ninguno identificado con la referencia.",
-                         NOT_FOUND, url)
-    return list(links)
+def _barcode_matches(doc, barcode):
+    """Acepta GTIN literal de un producto estructurado, nunca números sueltos en la página."""
+    if not barcode:
+        return False
+    nodes = [json.loads(script.get_text()) for script in doc.select('script[type="application/ld+json"]')]
+    while nodes:
+        node = nodes.pop()
+        if isinstance(node, list):
+            nodes.extend(node)
+        elif isinstance(node, dict):
+            kind = node.get("@type", [])
+            if "Product" in ([kind] if isinstance(kind, str) else kind):
+                if any(str(node.get(key, "")) == barcode for key in ("gtin", "gtin8", "gtin12", "gtin13", "gtin14")):
+                    return True
+            nodes.extend(node[key] for key in ("@graph", "hasVariant") if key in node)
+    return False
+
+
+def _locate(reader, catalog, site, item, report):
+    """Busca identificadores literales; ninguna coincidencia por título acredita un producto."""
+    host, part = urlsplit(site["catalog"]).hostname, item["Part Numbers"]
+    identifiers = list(dict.fromkeys(value for value in (part, item.get("Barcodes")) if value))
+    for identifier in identifiers:
+        url = search_url(catalog, site["catalog"], identifier)
+        if not url:
+            raise ValueError("No hay formulario de búsqueda compatible.")
+        results = reader.get(url)
+        direct = results.select_one('meta[property="og:type"][content="product"]')
+        links = [reader.final_url] if direct else list(listings(results, url))
+        report.setdefault("searches", []).append({"identifier": identifier, "url": url, "results": len(links)})
+        if len(links) > 2:
+            continue  # Búsqueda acotada: no recorrer coincidencias ambiguas ni adivinar sufijos.
+        for link in links:
+            doc = results if direct else reader.get(link)
+            detail, rows = analyze(doc, item["Brands"], host)
+            barcode_match = _barcode_matches(doc, item.get("Barcodes", ""))
+            if part in detail["references"] or any(row["ref"] == part for row in rows) or barcode_match:
+                return link, doc, barcode_match
+    raise Unresolved("No encontrado por part number o barcode en la web oficial; "
+                     "pendiente de otra validación futura.", NOT_FOUND, url)
 
 
 def research(reader, site, item, engine, report):
@@ -242,16 +283,12 @@ def research(reader, site, item, engine, report):
     if not (info["references"] or info["structured_rows"]):
         raise ValueError("La muestra carece de una referencia reconocible.")
     report.update(sample=info, product_links=product_links)
-    url = search_url(catalog, site["catalog"], part)
-    if not url:
-        raise ValueError("No hay formulario de búsqueda compatible.")
-    results = reader.get(url)
-    single = results.select_one('meta[property="og:type"][content="product"]')
-    targets, facts = _found_links([reader.final_url] if single else listings(results, url), url), []
+    link, product, barcode_match = _locate(reader, catalog, site, item, report)
+    targets, facts = [link], []
     for i, link in enumerate(targets):
-        detail, rows = analyze(results if single and not i else reader.get(link), brand, host)
+        detail, rows = analyze(product if not i else reader.get(link), brand, host)
         report.setdefault("details", []).append({k: v for k, v in detail.items() if k != "text"})
-        if not rows and part in detail["references"] and not detail["controls"]:
+        if not rows and (part in detail["references"] or barcode_match) and not detail["controls"]:
             report["page_text"] = detail["text"]
             raise Unresolved("La ficha oficial de la referencia no publica opciones.", NO_VARIANTS, link)
         if not rows or len(rows) > 50:
@@ -325,7 +362,7 @@ def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export
                     report.update(reason=str(exc), outcome=getattr(exc, "outcome", ""), page=getattr(exc, "page", ""))
                     if report["outcome"] == NO_VARIANTS:
                         report["status"] = NO_VARIANTS  # La ficha ya respondió: la IA no aportaría nada.
-                    elif "sample" in report and not local:
+                    elif report["outcome"] != NOT_FOUND and "sample" in report and not local:
                         data = indexed(engine, db, site["catalog"], item["Part Numbers"])
                         if data:
                             report["indexed_only"] = data

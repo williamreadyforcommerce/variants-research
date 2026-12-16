@@ -137,7 +137,7 @@ class AuditTests(unittest.TestCase):
         self.write([single()])
         self.evidence()
         portal = Portal(self.root, offline=True)
-        with patch("builtins.input", side_effect=["1", "v", ""]), patch("builtins.print"), patch("variants_research.exports.workflow.Codex") as engine:
+        with patch("builtins.input", side_effect=["1", "v", ""]), patch("builtins.print"), patch("variants_research.codex.Codex") as engine:
             portal.review_results(self.path)
             engine.assert_not_called()
         self.assertEqual(review_case(self.path, self.runs)["counts"], {"validated": 1})
@@ -146,7 +146,7 @@ class AuditTests(unittest.TestCase):
         from variants_research import main
         self.write([single()])
         self.evidence()
-        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.exports.workflow.Codex") as engine:
+        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.codex.Codex") as engine:
             result = main.main(["--input", str(self.path), "--review-export", "--product-number", "1", "--decision", "validate"])
             self.assertEqual(result, 2)
             engine.assert_not_called()

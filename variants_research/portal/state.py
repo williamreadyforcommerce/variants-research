@@ -259,6 +259,10 @@ class _Snapshot:
 
     def _mixed_export(self, path, entry):
         number, source = entry["number"], entry["path"]
+        for local, label in ((True, "sin IA"), (False, "con IA asistente")):
+            self._action(f"batch_{'local' if local else 'assisted'}:{number}", "run_export_batch",
+                         f"Ejecutar script {label} para el archivo {number}; elegir alcance",
+                         input=source, local=local)
         frame, info, folder = inspect_local(path, self.runs)
         entry["brands"] = [brand for brand in info["brands"] if brand != "sin resolver"]
         entry["export_counts"] = {k: info[k] for k in COUNTS}
@@ -316,10 +320,11 @@ class _Snapshot:
         entry["plan"] = relative(path, self.root)
         groups = plan.get("option_names", {}).get("pending", 0)
         products = plan.get("grouping", {}).get("pending", 0)
-        if groups or products:
+        titles = plan.get("title_reviews", {}).get("pending", 0)
+        if groups or products or titles:
             self._action(f"clarify_options:{entry['number']}", "clarify_options",
                          f"Revisar con Codex la agrupación y los nombres de opción del archivo {entry['number']}; "
-                         "usa cuota", input=entry["path"], groups=groups, products=products)
+                         "usa cuota en segundo plano", input=entry["path"], groups=groups, products=products, titles=titles)
         self._action(f"proposal:{entry['number']}", "proposal",
                      f"Ver propuesta y trazabilidad del archivo {entry['number']}", report=entry["plan"])
 
@@ -344,7 +349,7 @@ class _Snapshot:
                    and products.get(g["slug"], {}).get("Status") not in {"validated", "rejected", "researched", "no_variants", "not_found"}]
         for key, label, tried, details in (
             ("investigate_export", "Investigar el siguiente producto/familia pendiente del archivo {} "
-             "(un producto por paso)", progress, {}),
+             "(un producto por paso)", {**progress, **awaiting}, {}),
             ("investigate_local", "Investigar sin IA el siguiente producto pendiente del archivo {}; no usa cuota",
              {**progress, **awaiting}, {"local": True}),
         ):
@@ -354,3 +359,10 @@ class _Snapshot:
             if group:
                 self._action(f"{key}:{number}", "investigate_export", label.format(number),
                              input=source, slug=group["slug"], **details)
+        failed = next((g for g in waiting if any(
+            str(index) in awaiting and not awaiting[str(index)].get("outcome")
+            for index in child_indexes(g))), None)
+        if failed:
+            self._action(f"retry_access:{number}", "investigate_export",
+                         f"Revalidar acceso fallido del producto {failed['slug']} del archivo {number}; omite caché",
+                         input=source, slug=failed["slug"], refresh=True)

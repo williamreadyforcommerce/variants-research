@@ -106,11 +106,13 @@ def single_reports(asked, decided):
     return reports
 
 
-def review_groups(source, info, folder, reports, engine=None):
+def review_groups(source, info, folder, reports, engine=None, *, selected=None):
     """Consulta los grupos pendientes en bloques. Devuelve el cliente, para reutilizarlo, y los revisados."""
     asked = questions(source, info, folder, reports)
     products = read_json(folder / "status.json")["products"]
     pending = pending_groups(asked, folder, products)
+    if selected is not None:
+        pending = [slug for slug in pending if slug in selected]
     journal, groups = load_attempts(folder), {group["slug"]: group for group in info["groups"]}
     reviewed = []
     for start in range(0, len(pending), BATCH):

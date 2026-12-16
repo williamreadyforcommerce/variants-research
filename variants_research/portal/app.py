@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..codex import Codex
-from ..exports.audit import approve_unchanged, decide, review_case, unchanged_products
+from ..exports.audit import approve_unchanged, decide, refresh_plan, review_case, unchanged_products
 from ..exports.status import LABELS
 from ..exports.summary import summary_lines
 from ..paths import PROJECT, portal_dir
@@ -82,6 +82,10 @@ class Portal:
 
     def execute(self, action):
         kind = action["kind"]
+        if kind == "run_export_batch" and "batch_size" not in action and not action.get("all_pending"):
+            action = self._batch_scope(action)
+            if action is None:
+                return None
         if kind in self.local_actions:
             return self.local_actions[kind](action)
         if kind == "brand" and not action.get("brand"):
@@ -90,12 +94,14 @@ class Portal:
         if external and self.offline:
             raise ValueError("El modo local no realiza consultas externas. Reinicie sin --offline.")
         uses_ai = external and not action.get("local")
-        if uses_ai and self.engine is None:
+        assisted = kind in {"investigate_export", "run_mixed_pilot", "clarify_options", "run_export_batch"}
+        if uses_ai and self.engine is None and not assisted:
             raise ValueError("Conecte la sesión de ChatGPT antes de investigar: escriba sesión.")
         args = command(action, self.root)
         self.ui.say("\n  03 EJECUCIÓN · " + action["label"], "97")
         if external:
-            self.ui.say("  Usa la cuota de Codex/ChatGPT y consulta fuentes externas." if uses_ai else
+            self.ui.say("  Investiga sin esperar a Codex; las revisiones usan cuota en segundo plano." if uses_ai and assisted else
+                        "  Usa la cuota de Codex/ChatGPT y consulta fuentes externas." if uses_ai else
                         "  Consulta solo la web oficial de la marca. No usa Codex ni cuota.", "90")
         self.ui.say("  Ctrl+C interrumpe el proceso. La próxima apertura lee el estado persistido.\n", "90")
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
@@ -136,7 +142,10 @@ class Portal:
 
     def _show_proposal(self, action):
         path = self.root / action["report"]
-        for line in summary_lines(read_json(path)):
+        inventory = read_json(path.parent / "inventario.json", {})
+        plan = (refresh_plan(Path(inventory["source"]), self.root / "runs")[2]
+                if inventory.get("source") else read_json(path))
+        for line in summary_lines(plan):
             self.ui.say(line, "97")
         return "Propuesta consultada; pendiente de validación."
 
@@ -268,6 +277,8 @@ class Portal:
         self.ui.say("  También puedes escribir lo que necesitas y pulsar Enter, o ayuda.\n", "90")
 
     def _run_shortcut(self, option):
+        if not option.actions:
+            raise ValueError("Añade un export compatible en files/ para comenzar.")
         if option.key == "7":
             return self._menu(only_results=False)
         if len(option.actions) == 1:
@@ -282,6 +293,21 @@ class Portal:
             raise ValueError("Elija uno de los números mostrados.")
         return self.execute(files[choice])
 
+    def _batch_scope(self, action):
+        self.ui.say("\n  [1] Ejecutar todos los pendientes", "97")
+        self.ui.say("  [2] Ejecutar un lote (20 por defecto)", "36")
+        choice = read_command("  Alcance (Enter vuelve) › ", ("1", "2"))
+        if not choice:
+            return None
+        if choice == "1":
+            return {**action, "all_pending": True}
+        if choice != "2":
+            raise ValueError("Elige 1 para completo o 2 para lote.")
+        amount = input("  Productos del lote [20] › ").strip() or "20"
+        if not amount.isdecimal() or not 1 <= int(amount) <= 100000:
+            raise ValueError("Escribe una cantidad entre 1 y 100000.")
+        return {**action, "batch_size": int(amount)}
+
     def _respond(self, message):
         """Resultado que se recuerda, o None si no hubo ninguna acción."""
         text = message.casefold()
@@ -295,8 +321,11 @@ class Portal:
             return None
         if text in {"estado", "roadmap"}:
             return self.execute({"kind": "status" if text == "estado" else "roadmap"})
-        if text in {"menú", "menu", "resultados"}:
-            return self._menu(only_results=text == "resultados")
+        if text in {"menú", "menu"}:
+            self.ui.say("  Elige 1 sin IA o 2 con IA. Escribe resultados, estado, roadmap o salir.")
+            return None
+        if text == "resultados":
+            return self._menu(only_results=True)
         if self.engine is None:
             self.ui.say("  Para instrucciones libres conecte la sesión. Puede usar menú, estado o roadmap.", "33")
             return None

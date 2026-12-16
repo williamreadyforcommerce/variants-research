@@ -6,6 +6,7 @@ from ..catalog import digest
 from ..review import validate
 from ..storage import atomic_json
 from .actions import plan_actions
+from .information import annotate_sources
 from .inventory import inventory
 from .status import apply_review
 from .tables import (
@@ -50,6 +51,8 @@ def export_family(path, report, target, mapping=None):
     proof = target.with_suffix(".evidence.json")
     atomic_json(proof, report)
     info, rows, lineage, operations = apply_evidence(frame, roles, evidence, variants, str(proof.resolve()))
+    annotate_sources(rows, frame.to_dict("records"), info, target.parent,
+                     [{"brand": evidence["brand"], "report": str(proof.resolve())}])
     info["sha256"] = hashlib.sha256(Path(path).read_bytes()).hexdigest()
     rows, _, _, ledger, cases = apply_review(frame, info, rows, lineage, operations, target.parent)
     write_verified_csv(proposal_table(rows, frame.columns), temporary)

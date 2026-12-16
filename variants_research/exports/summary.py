@@ -49,7 +49,29 @@ def summary_lines(plan):
         "", "  ARCHIVO PARA REVISAR", f"  {plan['xlsx']}",
         f"  Reúne los {len(plan.get('explored_slugs') or selected)} productos analizados hasta ahora. "
         "La columna Status Detail explica cada uno.",
+        *_delivery_lines(plan),
+        *_assistance_lines(plan),
+        *_batch_lines(plan),
     ]
+
+
+def _delivery_lines(plan):
+    deliveries = plan.get("deliveries")
+    if not deliveries:
+        return []
+    return ["", "  EXPORTS", "  Resultados completos: " + deliveries["complete"]["path"],
+            "  Requieren revisión: " + deliveries["review"]["path"],
+            "  Information source contiene los enlaces. Los productos sin investigar quedan fuera."]
+
+
+def _assistance_lines(plan):
+    state = plan.get("assistance")
+    if not state:
+        return []
+    return ["", "  ASISTENCIA EN SEGUNDO PLANO",
+            "  La investigación no espera a Codex. Las respuestas se incorporan en el siguiente paso seguro.",
+            ("  Asistencia pausada; continuar con Codex permite reanudarla." if state.get("paused")
+             else "  Estado de las revisiones: " + str(state.get("jobs", state.get("state", "pendiente"))))]
 
 
 def _header(plan, scope, solved, groups):
@@ -158,20 +180,20 @@ def _changes(cases):
 def _next_step(decidable, groups, names, helped, waiting, doubtful):
     lines = ["", "  QUÉ HACER AHORA"]
     if doubtful:
-        lines.append(f"    Pulsa 2 para que Codex revise si {doubtful} "
+        lines.append(f"    Solicita que Codex revise si {doubtful} "
                      + ("productos están bien agrupados" if doubtful > 1 else "producto está bien agrupado")
                      + " o sus variantes deben pasar a single (usa cuota).")
     if names:
-        lines.append(f"    Pulsa 2 para que Codex revise los nombres de opción de {names} "
+        lines.append(f"    Solicita que Codex revise los nombres de opción de {names} "
                      + ("grupos" if names > 1 else "grupo") + " antes de aprobar (usa cuota).")
     if decidable:
-        lines.append("    Pulsa 3 en el portal para revisar y aprobar o rechazar cada grupo.")
+        lines.append("    Escribe qué grupo quieres revisar para aprobarlo o rechazarlo.")
     if waiting:
-        lines.append(f"    Pulsa 3 y luego s para aprobar juntos los productos sin variantes publicadas ({waiting}).")
+        lines.append(f"    Solicita revisar los productos sin variantes publicadas ({waiting}).")
     if groups[NOT_FOUND]:
         lines.append(f"    Comprueba la referencia de los no encontrados ({len(groups[NOT_FOUND])}): Codex no los resolvería.")
     if helped:
-        lines.append(f"    Pulsa 2 para que Codex intente resolver {helped} (usa cuota).")
+        lines.append(f"    Solicita que Codex intente resolver {helped} (usa cuota).")
     rest = len(groups[""]) - helped - doubtful
     if rest > 0:
         lines.append(f"    {rest} por revisar necesitan una decisión tuya o una mejora del programa.")
@@ -180,3 +202,15 @@ def _next_step(decidable, groups, names, helped, waiting, doubtful):
 
 def _short(title, size=74):
     return title if len(title) <= size else title[:size - 1] + "…"
+
+
+def _batch_lines(plan):
+    batch = plan.get("batch")
+    if not batch:
+        return []
+    reasons = {"completed": "Tamaño del lote alcanzado", "no_unattempted_products": "Sin pendientes elegibles no intentados",
+               "access_restriction": "Pausa por restricción de acceso", "repeated_access_errors": "Pausa por errores repetidos",
+               "interrupted": "Lote interrumpido; avance guardado"}
+    return ["", "  LOTE", f"  Productos procesados: {batch['processed']}",
+            "  " + reasons.get(batch["stop_reason"], batch["stop_reason"]),
+            f"  Sin investigar: {batch['remaining']}. Los casos de revisión se conservan separados."]

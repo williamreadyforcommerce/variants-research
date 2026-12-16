@@ -7,13 +7,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..catalog import digest
-from ..codex import Codex, CodexUnavailable
+from ..codex import CodexUnavailable
 from ..paths import evidence_dir, export_dir
 from ..policy import load_rules, normalize
-from ..research.local import NeedsAI
+from ..research.local import LocalReviewer, NeedsAI
 from ..research.trial import trial
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
+from .assistance import enqueue
 from .evidence import evidence_reports
 from .inventory import MAX_REFERENCES, child_indexes, inventory, select_slug
 from .outcomes import AWAITING
@@ -66,7 +67,7 @@ def prepare(path, root, mapping=None):
 
 
 def workflow(path, root, *, slug=None, product_number=None, investigate=False, mapping=None, engine=None,
-             retry=False, refresh=False):
+             retry=False, refresh=False, assist=False):
     """Reconstruye la propuesta; con `investigate`, consulta antes un solo producto."""
     with Run(root, "investigate_product" if investigate else "reconstruct",
              file=Path(path).name, slug=slug, product_number=product_number) as run:
@@ -84,6 +85,8 @@ def workflow(path, root, *, slug=None, product_number=None, investigate=False, m
         if awaiting:
             result["needs_ai"] = awaiting
         run.data.update(result=result["status"], source_sha256=result["source_sha256"])
+    if assist:
+        result["assistance"] = enqueue(frame, info, folder, evidence_reports(root), root)
     return save_metrics(result, run)
 
 
@@ -103,8 +106,12 @@ def _keep_pending(folder, journal, key, previous, slug, reason):
     # Una respuesta nueva del sitio sustituye a la anterior; un fallo de acceso la conserva.
     if previous and not getattr(reason, "outcome", ""):
         journal[key] = previous
+    access_error = "Visita detenida en " in str(reason)
+    if access_error:
+        journal[key] = {"slug": slug, "status": "access_error", "reason": str(reason), "outcome": ""}
     atomic_json(folder / "progreso.json", journal)
-    mark_researching(folder, slug, status="pending", reason=f"Sin demostrar todavía: {reason}")
+    mark_researching(folder, slug, status="needs_review" if access_error else "pending",
+                     reason=f"Sin demostrar todavía: {reason}")
     if isinstance(reason, NeedsAI):
         path = folder / AWAITING
         atomic_json(path, {**read_json(path, {}), key: {"slug": slug, "reason": str(reason), "outcome": reason.outcome,
@@ -131,10 +138,11 @@ def _investigate(frame, info, folder, root, group, engine, *, retry, refresh):
             count("references_not_repeated")
             logger.info("Referencia ya intentada; estado %s. No se repite automáticamente.", journal[key]["status"])
             continue
-        engine = engine or Codex()
+        engine = engine or LocalReviewer()
         logger.info("Investigar referencia %s del producto %s", row["Part Numbers"], slug)
         # El SKU no se usa para buscar: solo es la clave local del ensayo.
         item = {"Brands": group["brand"], "Part Numbers": row["Part Numbers"],
+                "Barcodes": row["Barcodes"],
                 "SKU": row["SKU"] or "local-" + digest([info["sha256"], index])[:12],
                 "Title": records[group["indexes"][0]]["Title"]}
         previous = journal.get(key)

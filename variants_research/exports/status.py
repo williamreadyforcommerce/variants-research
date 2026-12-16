@@ -5,7 +5,8 @@ from pathlib import Path
 from ..catalog import digest
 from ..storage import atomic_json, read_json
 from .actions import MISSING_EVIDENCE, validate_plan
-from .outcomes import STATUSES, case_detail
+from .information import without_links
+from .outcomes import STATUSES, case_detail, load_attempts
 
 LABELS = {"pending": "Pendiente", "researching": "Investigando", "researched": "Investigado · falta revisión",
           "needs_review": "Requiere revisión", "no_variants": "Sin variantes publicadas",
@@ -49,6 +50,8 @@ def build_review(frame, info, output, lineage, operations, folder):
         proposals[component_of[owner]].append(row)
     by_slug = {op["slug"]: op for op in operations}
     journal = read_json(folder / "progreso.json", {})
+    journal = {**{key: attempt for key, attempt in load_attempts(folder).items()
+                  if "Visita detenida en " in attempt.get("reason", "")}, **journal}
     cases, group_case = {}, {}
     for slugs, rows in zip(components, proposals, strict=True):
         case = _case(slugs, source, [groups[s] for s in slugs], rows, [by_slug[s] for s in slugs],
@@ -132,7 +135,7 @@ def apply_review(frame, info, output, lineage, operations, folder):
             index = origin.get("source_index")
             if index is None:
                 continue
-            row = dict(source[index])
+            row = {**source[index], "Information source": row.get("Information source", "")}
             origin = {"source_index": index, "role": "original", "before": source[index], "after": row}
         effective.append(row)
         origins.append(origin)
@@ -169,7 +172,7 @@ def _apply_decisions(cases, latest):
 def _product_status(group, case):
     product = {"Status": case["Status"], "case_id": case["id"], "fingerprint": case["fingerprint"],
                "reason": case["reason"], "title": group["title"], "kind": group["kind"], "brand": group["brand"],
-               "outcome": case["outcome"], "detail": case_detail(case)}
+               "outcome": case["outcome"], "detail": without_links(case_detail(case))}
     if case.get("review") and case["Status"] in REVIEWED:
         product.update(reviewed_at=case["review"]["at"], reviewer=case["review"]["reviewer"])
     return product

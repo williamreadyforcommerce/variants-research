@@ -19,7 +19,7 @@ class MixedPilotTests(unittest.TestCase):
         self.runs = self.root / "runs"
         self.runs.mkdir()
         self.path = self.root / "export.csv"
-        self.rows = [single(f"g{i}", f"{i:03d}", f"sku{i}") for i in range(12)]
+        self.rows = [single(f"g{i}", f"{i:03d}", f"APL{i:06d}") for i in range(12)]
         self.write()
 
     def write(self):
@@ -37,7 +37,7 @@ class MixedPilotTests(unittest.TestCase):
     def test_prepare_is_local_stable_and_includes_both_product_kinds(self):
         self.rows += parent("p", ("100", "101"))
         self.write()
-        with patch("variants_research.exports.workflow.Codex") as engine:
+        with patch("variants_research.codex.Codex") as engine:
             first = prepare_pilot(self.path, self.runs)
             second = prepare_pilot(self.path, self.runs)
             engine.assert_not_called()
@@ -71,7 +71,7 @@ class MixedPilotTests(unittest.TestCase):
     def test_fixed_pilot_combines_only_selected_products_and_resumes(self):
         self.evidence()
         sample = prepare_pilot(self.path, self.runs, size=10)
-        with patch("variants_research.exports.workflow.Codex") as engine:
+        with patch("variants_research.codex.Codex") as engine:
             result = run_pilot(self.path, self.runs, sample["manifest"])
             engine.assert_not_called()
         rows = business_records(Path(result["csv"]))
@@ -100,7 +100,7 @@ class MixedPilotTests(unittest.TestCase):
 
     def test_cli_preparation_does_not_start_codex(self):
         from variants_research import main
-        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.exports.workflow.Codex") as engine:
+        with patch("variants_research.main.ROOT", self.root), patch("builtins.print"), patch("variants_research.codex.Codex") as engine:
             self.assertEqual(main.main(["--input", str(self.path), "--prepare-mixed-pilot", "--pilot-size", "10"]), 0)
             engine.assert_not_called()
 

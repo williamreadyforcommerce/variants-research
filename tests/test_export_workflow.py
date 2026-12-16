@@ -64,9 +64,9 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(rows[0], {**single(), "SKU": "", "Part Numbers": "", "Barcodes": "", "Action": "Re-Create"})
         self.assertEqual(rows[0]["SKU"], "")
         self.assertEqual(rows[1]["Action"], "New Product")
-        self.assertEqual(rows[1]["SKU"], "0001")
+        self.assertEqual(rows[1]["SKU"], "APL000001-V1")
         self.assertEqual(rows[1]["Barcodes"], "000009")
-        self.assertEqual(rows[2]["SKU"], "")
+        self.assertEqual(rows[2]["SKU"], "APL000001-V2")
         self.assertFalse(result["import_ready"])
         self.assertEqual(result["operations"][0]["kind"], "convert")
 
@@ -119,7 +119,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(len(rows), 4)
         active = [r for r in rows if r["Action"] != "Delete"]
         self.assertEqual({r["Slug"] for r in active}, {"first"})
-        self.assertEqual([r["SKU"] for r in active], ["", "0001", "0002"])
+        self.assertEqual([r["SKU"] for r in active], ["", "APL000001-V1", "0002"])
         self.assertEqual([r for r in rows if r["Action"] == "Delete"], [{**original[1], "Action": "Delete"}])
         self.assertEqual(rows[0]["Action"], "Re-Create")
         changes = json.loads((Path(result["csv"]).parent / "cambios.json").read_text(encoding="utf-8"))
@@ -143,7 +143,7 @@ class ExportTests(unittest.TestCase):
         rows = [single(), single("two", "001", "0002"), single("three", "001", "0003")]
         rows[2]["Brands"] = "Otra"
         rows.append(single("", "004", "0004"))
-        rows.append(single("five", "005", "0001"))
+        rows.append(single("five", "005", "APL000001"))
         info = inventory(pd.DataFrame(rows))
         self.assertFalse(info["groups"][0]["eligible"])
         self.assertTrue(info["groups"][2]["eligible"])
