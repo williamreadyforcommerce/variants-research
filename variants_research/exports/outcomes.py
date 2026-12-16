@@ -1,4 +1,6 @@
 """Resultado de los productos sin variantes demostradas, con una explicación para el archivo."""
+from datetime import UTC, datetime, timedelta
+
 from ..research.local import NO_VARIANTS, NOT_FOUND
 from ..storage import read_json
 from .actions import MISSING_EVIDENCE
@@ -6,6 +8,7 @@ from .inventory import child_indexes
 from .tables import SETTLED_ACTIONS
 
 AWAITING = "pendientes_ia.json"  # referencias que la revisión local no pudo demostrar
+ACCESS_ERROR = "Visita detenida en "
 SEPARATE = "separate_pages"  # variantes del archivo sin opciones en la web: decide la IA
 GROUPED = "grouping_reviewed"
 # Resultado -> Status que le corresponde.
@@ -33,6 +36,11 @@ REASONS = {
     "Falta un nombre o valor individual de opción": (
         "Su ficha sí tiene variantes, pero alguna opción trae un valor compuesto (como A/B) "
         "que las reglas actuales no aceptan.", False),
+    "Configuración incompleta o identidad contradictoria": (
+        "Su ficha oficial agrupa variantes de una forma que las reglas actuales no aceptan, "
+        "por ejemplo con más de tres opciones.", False),
+    "La IA debe unirlas en": (
+        "Su familia oficial tiene 4 opciones o más. La IA debe unirlas en 3, sin perder valores ni variantes.", True),
     "Una sola referencia no prueba una configuración única": (
         "La web solo muestra esta referencia y no dice si existen otras variantes.", False),
     "Las fichas separadas por modelo requieren interpretación": (
@@ -52,6 +60,34 @@ def explain(reason):
 def load_attempts(folder):
     """Último resultado conocido de cada fila; un intento completo prevalece sobre una espera."""
     return {**read_json(folder / AWAITING, {}), **read_json(folder / "progreso.json", {})}
+
+
+# Motivos que dependían de reglas anteriores: al cambiar las reglas se vuelve a intentar.
+REOPENED = ("el catálogo admite 3", "Configuración incompleta o identidad contradictoria",
+            "Falta un nombre o valor individual de opción")
+
+
+def access_failed(attempt):
+    """El sitio no respondió: no dice nada sobre el producto."""
+    return ACCESS_ERROR in attempt.get("reason", "")
+
+
+def unfinished(attempt):
+    """Intento sin respuesta: fallo de acceso o corrida interrumpida."""
+    return attempt.get("status") in {"started", "interrupted"} or access_failed(attempt)
+
+
+def retryable(attempt):
+    """Un bloqueo se respeta un día; los fallos temporales pueden reintentarse en la siguiente corrida."""
+    if not access_failed(attempt) or "(temporary)" in attempt["reason"]:
+        return unfinished(attempt)
+    tried = attempt.get("attempted_at")
+    return bool(tried) and datetime.now(UTC) - datetime.fromisoformat(tried) > timedelta(days=1)
+
+
+def needs_decision(outcome, status, actions):
+    """La IA puede confirmar un grupo sin más; separarlo cambia el catálogo y lo decide el responsable."""
+    return outcome == GROUPED and status != "validated" and set(actions) != {"No Change"}
 
 
 def attempts_by_row(group, journal):
@@ -141,5 +177,5 @@ def case_detail(case):
     if case["detail"]:
         return case["detail"]
     if case["can_validate"]:
-        return "Evidencia completa en la web oficial; falta tu revisión."
+        return "Evidencia completa en la web oficial."
     return explain(case["reason"])[0]

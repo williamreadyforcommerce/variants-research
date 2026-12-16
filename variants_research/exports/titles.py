@@ -3,6 +3,7 @@ import json
 from datetime import UTC, datetime
 
 from ..catalog import digest
+from ..paths import sheets_dir
 from ..policy import normalize
 from ..storage import atomic_json, read_json
 from .actions import branded
@@ -19,8 +20,14 @@ No inventes atributos ni cambies variantes. Devuelve todos los id y una razón b
 SCHEMA = object_schema(groups={"type": "array", "items": object_schema(id=TEXT, title=TEXT, reason=TEXT)})
 
 
+def _subject(data):
+    """Lo que describe el título: referencias y valores. Aclarar el nombre de una opción no lo cambia."""
+    return (data.get("current"), data.get("candidates"),
+            {child["ref"]: list(child["options"].values()) for child in data.get("variants", [])})
+
+
 def questions(info, folder, reports, *, rows=None):
-    path = folder / "catalogo_propuesto.csv"
+    path = sheets_dir(folder) / "catalogo_propuesto.csv"
     if rows is None and not path.exists():
         return {}
     saved = read_json(folder / FILE, {})
@@ -46,7 +53,7 @@ def questions(info, folder, reports, *, rows=None):
                               for name, value in zip(OPTIONS[::2], OPTIONS[1::2], strict=True) if row[name]}}
                              for row in children]}
         previous = saved.get(slug, {})
-        if previous.get("facts") == digest(data):
+        if previous and _subject(previous["data"]) == _subject(data):
             continue
         result[slug] = data
     return result
@@ -93,9 +100,7 @@ def apply(output, lineage, folder, reports):
                            and child["Part Numbers"] and child["Action"] != "Delete"]
         if (not row["Brands"] or row["Part Numbers"] or row["Action"] == "Delete"
                 or row["Title"] != data.get("current") or answer.get("facts") != digest(data)
-                or children != {child["ref"] for child in data.get("variants", [])}
-                or candidates != data.get("candidates")
-                or actual_variants != data.get("variants")
+                or _subject(data) != _subject({**data, "candidates": candidates, "variants": actual_variants})
                 or answer.get("title") not in data.get("candidates", []) or row["Title"] == answer.get("title")):
             continue
         row["Title"] = answer["title"]

@@ -1,13 +1,9 @@
 """Propuesta completa en CSV y Excel, verificada antes de sustituir la anterior."""
-import hashlib
 from collections import Counter
-from copy import copy
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.utils import get_column_letter
-
 from ..storage import atomic_json, read_json
+from . import combine
 from .actions import plan_actions
 from .assistance import collect
 from .delivery import prepare_deliveries
@@ -15,8 +11,9 @@ from .grouping import decisions, pending_groups, questions, single_reports
 from .information import annotate_sources
 from .options import apply_names, name_changes, pending_names
 from .outcomes import apply_outcomes
+from .sheets import publish, stage
 from .status import apply_review
-from .tables import IDS, proposal_table, read_table, write_verified_csv
+from .tables import proposal_table
 from .titles import apply as apply_titles
 from .titles import questions as pending_titles
 
@@ -31,7 +28,8 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
     selection = [target_slug] if target_slug is not None else target_slugs
     previous = read_json(folder / "plan.json", {}).get("explored_slugs", [])
     explored = list(dict.fromkeys([*previous, *(selection or [])]))
-    collect(frame, info, folder, reports, folder.parent.parent)
+    collect(frame, info, folder, reports, folder.parents[2])
+    original, reports = reports, combine.apply(reports, folder)
     asked = questions(frame.to_dict("records"), info, folder, reports)
     decided = decisions(asked, folder)
     output, changes, operations = plan_actions(frame, info,
@@ -44,12 +42,7 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
     for number, change in enumerate(changes, 2):
         change["output_row"] = number
     table = proposal_table(output, frame.columns)
-    target, excel = folder / "catalogo_propuesto.csv", folder / "catalogo_propuesto.xlsx"
-    temporary, excel_temp = target.with_suffix(".csv.tmp"), folder / "catalogo_propuesto.tmp.xlsx"
-    write_verified_csv(table, temporary)
-    write_excel(table, changes, info, excel_temp)
-    if not read_table(excel_temp).equals(table):
-        raise ValueError("La copia Excel no conserva los valores al volver a leerla")
+    staged, sheet = stage(table, changes, info, folder, "catalogo_propuesto")
     pending = pending_names(info, folder, reports, ledger["products"])
     blocked = {group["slug"] for report in reports if report["key"] in pending for group in info["groups"]
                if group["brand"].casefold() == report["brand"].casefold()
@@ -65,22 +58,21 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
                "source_products": info["products"], "proposed": sum(op["status"] == "proposed" for op in operations),
                "review": sum(not op["fully_researched"] for op in operations),
                "status": "needs_review" if incomplete else "completed",
-               "requested_slug": target_slug, "requested_result": requested, "csv": str(target), "xlsx": str(excel),
+               "requested_slug": target_slug, "requested_result": requested, "csv": sheet["path"], "xlsx": sheet["xlsx"],
                "explored_slugs": explored, "requested_slugs": target_slugs, "scope_results": scope_results,
                "action_counts": dict(Counter(table["Action"])), "import_ready": False,
                "status_counts": ledger["counts"], "status_file": str(folder / "status.json"),
                "option_names": {"pending": len(pending_names(info, folder, reports, ledger["products"])),
                                 "changed": name_changes(folder, reports)},
+               "option_merges": {"pending": len(combine.pending(folder, original, info)),
+                                 "changed": combine.changes(folder, original)},
                "grouping": {"pending": len(pending_groups(asked, folder, ledger["products"]))},
                "provisional_slugs": True, "notice": NOTICE, "operations": operations,
-               "csv_sha256": _sha256(temporary), "xlsx_sha256": _sha256(excel_temp)}
+               "csv_sha256": sheet["sha256"], "xlsx_sha256": sheet["xlsx_sha256"]}
     summary["deliveries"] = delivery_summary
     summary["title_reviews"] = {"pending": len(title_questions)}
     # Preparar ambos formatos antes de sustituir cualquier resultado anterior.
-    excel_temp.replace(excel)
-    temporary.replace(target)
-    for staged, destination in deliveries:
-        staged.replace(destination)
+    publish([*staged, *deliveries])
     for name, data in (("cambios", changes), ("plan", summary), ("status", ledger), ("cases", cases)):
         atomic_json(folder / f"{name}.json", data)
     return summary
@@ -89,46 +81,5 @@ def reconcile(frame, info, folder, reports, *, target_slug=None, target_slugs=No
 def save_metrics(result, run):
     """Añade la medición ya cerrada de la corrida al plan guardado."""
     result["metrics"] = {"path": str(run.path), **run.data}
-    atomic_json(Path(result["csv"]).parent / "plan.json", result)
+    atomic_json(Path(result["status_file"]).parent / "plan.json", result)
     return result
-
-
-def _sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def write_excel(table, lineage, info, target):
-    """Copia Excel con identificadores literales y estilos de sus filas de origen."""
-    book = Workbook()
-    sheet = book.active
-    sheet.title = "Propuesta"
-    sheet.append(list(table.columns))
-    source_book = original = None
-    try:
-        if Path(info["source"]).suffix.lower() == ".xlsx":
-            source_book = load_workbook(info["source"])
-            original = source_book.active
-            for column, cell in enumerate(original[1], 1):
-                sheet.cell(1, column)._style = copy(cell._style)
-            for column, dimension in original.column_dimensions.items():
-                sheet.column_dimensions[column].width = dimension.width
-        for number, (record, origin) in enumerate(zip(table.to_dict("records"), lineage, strict=True), 2):
-            source_index = origin.get("source_index")
-            if source_index is None:
-                source_index = origin.get("copied_from_index", origin.get("template_index"))
-            for column, key in enumerate(table.columns, 1):
-                cell = sheet.cell(number, column, record[key])
-                cell.data_type = "s"
-                if key in IDS:
-                    cell.number_format = "@"
-                if original is not None and source_index is not None:
-                    cell._style = copy(original.cell(source_index + 2, column)._style)
-        sheet.column_dimensions[get_column_letter(table.columns.get_loc("Status Detail") + 1)].width = 70
-        sheet.column_dimensions[get_column_letter(table.columns.get_loc("Information source") + 1)].width = 65
-        sheet.freeze_panes = "A2"
-        sheet.auto_filter.ref = sheet.dimensions
-        book.save(target)
-    finally:
-        if source_book is not None:
-            source_book.close()
-        book.close()

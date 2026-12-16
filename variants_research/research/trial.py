@@ -8,7 +8,7 @@ from urllib.parse import urlencode, urljoin, urlsplit
 from bs4 import BeautifulSoup
 from openpyxl import load_workbook
 
-from ..catalog import digest, output_row
+from ..catalog import MAX_OFFICIAL, MAX_OPTIONS, digest, output_row
 from ..codex import CodexUnavailable
 from ..paths import cache_dir, evidence_dir
 from ..policy import literal, load_rules, normalize
@@ -194,7 +194,10 @@ def configurable(doc, info, brand, host):
     cfg = configs[0]
     try:
         attrs, index, refs = cfg["attributes"], cfg["index"], cfg["sku"]
-        if (not 1 <= len(attrs) <= 3 or set(index) != set(refs) or not 2 <= len(index) <= 50
+        if len(attrs) > MAX_OFFICIAL:
+            names = ", ".join(attribute["label"] for attribute in attrs.values())
+            raise ValueError(f"La familia oficial tiene {len(attrs)} opciones ({names}); son demasiadas para leerlas con seguridad.")
+        if (not attrs or set(index) != set(refs) or not 2 <= len(index) <= 50
                 or set(info["controls"]) != {f"super_attribute[{k}]" for k in attrs}
                 or normalize(cfg["salesChannelCode"]) != normalize(brand).replace(" ", "")
                 or normalize(cfg["salesChannelCode"]) not in host.split(".")
@@ -326,6 +329,8 @@ def research(reader, site, item, engine, report):
         db.execute("INSERT OR REPLACE INTO opinions VALUES(?,?)", (key, json.dumps(reply)))
     status, reason, rows = validate(context, reply)
     report.update(status=status, reason=reason, evidence=context, decision=reply)
+    if any(len(options) > MAX_OPTIONS for _, options in rows):
+        return []  # La evidencia queda completa; las opciones se unen al preparar el catálogo.
     return [output_row(item["SKU"], model, ref, options) for ref, options in rows]
 
 
@@ -337,7 +342,7 @@ def _accept_local(report):
     report["reviewer"] = LocalReviewer.version
 
 
-def _trial(path, brand, root, engine, *, refresh=False, gap=6, item=None, export=None):
+def _trial(path, brand, root, engine, *, refresh=False, gap=10, item=None, export=None):
     item = read_one(path) if item is None else item
     if brand and normalize(brand) != normalize(item["Brands"]):
         raise ValueError("La marca solicitada difiere del Excel.")

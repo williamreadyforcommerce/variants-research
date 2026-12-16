@@ -4,30 +4,52 @@
 
 **Hito tentativo.** Martes 15 de diciembre de 2026, 11:00 p. m. en Bogotá (UTC−5). El hito es el piloto. Si falta el archivo local, la autorización de una fuente o el formato vigente, se entrega el avance verificable y se reajusta la fecha. El lote completo requiere una decisión posterior.
 
-## Estado al 15 de diciembre de 2026
+## Estado al 15 de diciembre de 2026 · 0.2.26
 
-**Corrección 0.2.20:** avance sin repetir intentos fallidos, revalidación de acceso separada y expiración corta de fallos temporales. Los errores de acceso permanecen para revisión; no se mandan a la IA para suplir evidencia ausente.
+**Punto actual: etapa 10, lote completo.** La corrida de 170 productos terminó en 70 min 24 s, con 373 páginas, sin bloqueos y con 2 fallos de acceso. La 0.2.26 está instalada, el avance se trasladó y las hojas se reconstruyeron con los SKU corregidos. Las reglas nuevas reabrieron 34 productos, que se resuelven con la opción 2 del portal.
 
-**Punto actual: etapa 08, auditoría del piloto.** El motor, el lector del export y la marca están listos (etapas 01 a 06, salvo contrastar la cobertura del catálogo). Lewmar contiene 393 filas y 300 productos de origen.
+| Productos de Lewmar (300) | Cantidad |
+| --- | --- |
+| Con variantes demostradas | 121 |
+| Con ficha oficial sin opciones | 99 |
+| No encontrados en la web oficial | 44 |
+| Reabiertos por las reglas nuevas | 34 |
+| Por decidir | 2 |
 
-- Muestra 1: 12 productos, 7 con variantes demostradas y 5 sin resolver. Falta revisar los nombres de opción y aprobar o rechazar cada grupo.
-- Muestra 2: 12 productos distintos y sin caché, 2 con variantes demostradas y 10 sin resolver, con 32 visitas en 4 min 9 s y sin bloqueos.
-- Cobertura medida: el sitio oficial tiene ficha para 19 de los 24 productos. De los 15 sin variantes demostradas, 9 tienen ficha sin opciones, 1 tiene fichas separadas y 5 no aparecen con claridad en el buscador.
-- Ningún producto está validado todavía: solo una decisión explícita del responsable lo acredita.
+| Etapa | Estado | Qué falta |
+| --- | --- | --- |
+| 01. Entorno y acceso | Completada | — |
+| 02. Reglas y memoria | Completada | — |
+| 03. Investigación con navegador | Completada | — |
+| 04. Motor y pruebas | Completada | — |
+| 05. Lectura e inventario | Completada | — |
+| 06. Marca y fuentes | Completada para Lewmar | — |
+| 07. Formato y entregas | Aceptada | — |
+| 08. Piloto y auditoría | Aceptada | — |
+| 09. Asistencia de IA | Por validar | Aprobar sus cambios; probar la unión de opciones con respuestas reales |
+| 10. Lote completo | **En curso** | Resolver los 34 reabiertos, decidir 2 casos y revisar una muestra |
+| 11. Portal simplificado | Aceptada | — |
+| 12. Publicación estable | Pendiente | Instalación limpia, guía, respaldo y aprobación final |
 
 **Orden de lo que sigue.**
 
-1. Auditar la propuesta acumulada de las dos muestras con reglas v1.10 y aprobar o rechazar cada grupo.
-2. Revisar los SKU asignados y las propuestas reales de Codex para GRP Tube y nombres de opción.
-3. Conservar los no encontrados por part number/barcode como No Change, pendientes de otra validación futura; no ampliar la búsqueda por sufijos o parecidos.
-4. Optimizar qué hace la IA y qué puede trabajar en simultáneo.
-5. Procesar el resto de Lewmar por bloques, simplificar el portal y cerrar la versión.
-
-**Avance 0.2.17 / reglas v1.10.** Asignación SKU implementada y trazable; propuesta reconstruida en un alcance nuevo sin trasladar aprobaciones. Codex real revisó nueve familias de opciones y propuso conservar GRP Tube. Las cifras de las dos muestras anteriores son históricas: la reevaluación actual y sus resultados se registran en `docs/PRUEBAS.md`. Sigue pendiente la auditoría y aprobación del responsable.
-
-**Avance 0.2.18.** Entregas separadas implementadas y URLs retiradas de las notas. La propuesta actual genera 132 filas completas y 16 filas para revisión; 316 filas de productos aún no investigados quedan fuera. La revisión incluye cinco productos no encontrados y GRP Tube pendiente de aprobación. La medición y optimización de Codex permanecen en la etapa 09, sin ejecutarlas en este cambio.
+1. Decidir si un valor del selector oficial puede llevar comas u «or»; afecta a 10 de los reabiertos.
+2. Ejecutar la opción 2 para los 34 reabiertos y la unión de opciones con la IA.
+3. Aprobar los cambios de la IA y revisar una muestra de `resultados_completos`.
+4. Cuadrar los 300 productos y cerrar la versión: instalación limpia, guía y respaldo.
 
 ## Secuencia y responsables
+
+### Tres opciones y carpeta limpia (0.2.26)
+
+- [x] Reglas v1.11, REGLA OBLIGATORIA DE TRES OPCIONES: una familia oficial con más de tres opciones sigue en un solo parent. La IA elige cuáles se unen y Python une los valores sin perder opciones, valores ni variantes.
+- [x] Rechazar en Python una unión incompleta, ambigua o con combinaciones repetidas; la familia espera completa en revisión.
+- [x] Dejar a la vista solo las tres hojas, en CSV y Excel, y mover lo interno a `datos/`.
+- [x] Apartar en `runs/archive/exports/` la propuesta sustituida, para que en `runs/exports/` quede solo la vigente.
+- [x] Heredar el avance y las respuestas de la IA al cambiar las reglas, y reintentar solo lo que las anteriores no podían resolver.
+- [x] Recrear el SKU de las variantes trasladadas con el patrón del parent de destino.
+- [x] Continuar la corrida si una hoja está abierta en Excel, con un aviso.
+- [ ] Comprobar la unión con respuestas reales de la IA en Low Profile Hatch y V1/V2/V3 Series Kit.
 
 ### Portal de consola (0.2.4)
 
@@ -60,7 +82,7 @@
 - [x] Marcar No Change solo en filas investigadas que permanecen iguales. Impedir altas duplicadas, borrados sin destino y Re-Create en un single.
 - [x] Seleccionar el primer producto por separado del siguiente pendiente; permitir selección exacta por número o Slug en CLI. Separar el resultado solicitado de los pendientes globales.
 - [x] Guardar copia Excel y CSV con Action y verificar ambos formatos sin sobrescribir el original.
-- [ ] Validar las operaciones Delete/Re-Create/New Product contra el contrato del PIM y auditar un traslado real entre parents; la cobertura de traslado se ha probado con casos sintéticos.
+- [x] Formato aceptado por el responsable: es el mismo del sample. El traslado entre parents se comprobó con casos reales. Otros archivos, como uno solo con las filas que se eliminan, se pedirán aparte.
 
 ### Conversión corregida y muestra fija (0.2.7)
 
@@ -71,18 +93,18 @@
 - [x] Ejecutar/reanudar la muestra desde CLI/portal conservando progreso por producto, reutilizando evidencia y reconstruyendo la propuesta de toda la muestra sin ampliar las consultas al lote completo.
 - [x] Ejecutar la primera muestra real de Lewmar sin IA: 12 productos, 7 con variantes demostradas y 5 sin resolver con las reglas v1.7.
 - [x] Ejecutar la segunda muestra, con 12 productos distintos y sin caché: 2 con variantes demostradas y 10 sin resolver.
-- [ ] Auditar ambas muestras: aprobar o rechazar cada grupo y decidir sobre los productos sin resolver.
+- [ ] Comprobar una muestra de los archivos finales y decidir sobre los productos sin resolver.
 - [x] Reglas v1.8 (0.2.15): distinguir `no_variants`, `not_found` y sin investigar, con su explicación y enlace en la columna Status Detail y en el resumen.
 - [x] Acumular en la misma propuesta los resultados de todas las muestras del archivo.
 - [x] Aprobar en grupo los productos con ficha oficial y sin variantes publicadas.
 - [x] Reglas v1.9 (0.2.16): los no encontrados quedan en No Change con su nota; si las variantes de un parent no tienen opciones en la web, la IA propone conservar el grupo o pasarlas a single, con aprobación del responsable.
-- [x] Comprobar con Codex real la revisión de grupos: GRP Tube conserva sus dos variantes por tratarse del mismo tubo con distinta longitud. Falta aprobación del responsable.
+- [x] Comprobar con Codex real la revisión de grupos: GRP Tube conserva sus dos variantes por tratarse del mismo tubo con distinta longitud. Pasa a completos sin aprobación (0.2.24).
 - [x] Admitir valores como `20 LP/MP` cuando el selector oficial los trata como uno solo (Hatch Trim kit, 29 variantes).
 - [x] Reglas v1.7 (0.2.14): actualizar en su propia fila, con New Product y sin Delete, la variante que sigue en el mismo parent.
 - [x] Título general sin IA para un grupo creado desde un single: `Marca - nombre oficial` cuando el título solo describe una variante.
 - [x] Implementar la revisión con Codex de los nombres de opción poco claros, sin tocar valores.
-- [x] Comprobar esa revisión con respuestas reales de Codex: nueve familias revisadas, con los valores y referencias intactos; falta aprobación del responsable.
-- [ ] Completar códigos de barras de variantes existentes: las fichas de Lewmar no los publican; falta definir la fuente.
+- [x] Comprobar esa revisión con respuestas reales de Codex: nueve familias revisadas, con los valores y referencias intactos.
+- [x] Códigos de barras ausentes: fuera de este proceso por decisión del responsable.
 
 ### Status, medición y revisión guiada (0.2.8)
 
@@ -184,7 +206,8 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 - [x] Medir la cobertura con las dos muestras: 19 de 24 productos tienen ficha en el sitio oficial. No bloquea el avance.
 - [x] Directriz actualizada: buscar por part number y barcode literal disponible; si el sitio oficial no permite identificar el producto, not_found y No Change con nota de validación futura. No adivinar sufijos ni ampliar por parecido. Bloqueos y errores técnicos siguen pendientes, sin clasificarlos como ausencias.
 - [x] El responsable confirmó `lewmar.com` como sitio oficial de Lewmar.
-- [ ] Contrastar a mano una referencia de control.
+- [x] Referencias contrastadas por el responsable con varios ejemplos de la tanda de 20.
+- [x] Códigos de barras, decisión del responsable: los que ya vienen en el archivo se conservan; los que falten quedan vacíos, sin aviso ni revisión, y se investigarán en otro proceso. El programa no copia códigos de la web en las altas.
 
 **Se avanza cuando** se reconoce la estructura del export y se ha contrastado la cobertura oficial de la marca. La entrada se declara sin investigar; solo Status del programa acredita validación posterior. La selección queda fijada y vinculada a la huella de su archivo.
 
@@ -194,15 +217,19 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 - [x] Formato confirmado por el responsable el 15 de diciembre de 2026: es el de `Variants_sample.xlsx` y no requiere cambios. La propuesta usa sus mismas 12 columnas en el mismo orden y añade `Action` y `Status`.
 - [x] Directriz 0.2.18: generar dos archivos automáticos, `resultados_completos.csv` y `requieren_revision.csv`. El primero contiene resultados completos y conserva Action e Information source, sin Status ni Status Detail; el segundo incluye notas y estado para revisar. Los casos conectados se conservan enteros y los productos sin investigar quedan fuera.
-- [x] SKU confirmado por el responsable e implementado en 0.2.17 / reglas v1.10: base APL de seis dígitos, mismo estilo -N o -VN y consecutivo superior al máximo sin colisiones. Single convertido: base original más -V1, -V2, etc. SKU de productos trasladados intactos. Formatos ambiguos quedan para revisión.
+- [x] SKU confirmado por el responsable e implementado en 0.2.17 / reglas v1.10: base APL de seis dígitos, mismo estilo -N o -VN y consecutivo superior al máximo sin colisiones. Single convertido: base original más -V1, -V2, etc. Formatos ambiguos quedan para revisión.
+- [x] Corrección del responsable (0.2.26): una variante traída de otro single o parent no conserva su SKU; recibe el siguiente del parent de destino. Python rechaza la propuesta si no se cumple.
 
 **Se avanza cuando** ambas entregas conservan el formato base, Action e Information source, su separación no rompe familias/traslados y está resuelta la regla de SKU. Solo asignar SKU conforme a la regla APL aprobada; nunca inventar precios, códigos de barras ni atributos exigidos.
 
 ## 08. Ejecutar y auditar el piloto real
 
-- [ ] Ejecutar el comando con la marca acordada y límite de 10 a 20. Registrar versión del código, huella del export, perfil, tiempo, número de páginas, consultas de IA y bloqueos.
-- [ ] Revisar manualmente el 100 % de la muestra contra las URL y los extractos. Comparar modelo, referencia, nombre de cada opción y combinación exacta. Investigar diferencias y omisiones.
+- [x] Comprobar con casos reales el traslado de variantes entre parents: 8 variantes de 4 parents pasan a Propeller Kit y Ocean Hatch con su barcode intacto. Desde 0.2.26 reciben el SKU del parent de destino.
+- [ ] Comprobar con un caso real la separación de un parent mal agrupado. No ha aparecido ninguno; está cubierta con pruebas y no frena el cierre.
+- [x] Ejecutar el comando con la marca acordada y límite de 10 a 20 (lote de 20, 0.2.25). Registrar versión del código, huella del export, perfil, tiempo, número de páginas, consultas de IA y bloqueos.
+- [x] El responsable revisó varios ejemplos de las tandas anteriores y los dio por correctos. Los del lote completo se revisan en la etapa 10.
 - [ ] Conciliar productos procesados con confirmados, sin variantes respaldados y pendientes. Informar por separado las filas de variante, las combinaciones ya existentes y las exclusiones por conflicto.
+- [x] Retirada de las reglas la frase que exigía aprobar toda propuesta de la IA; solo se aprueban las separaciones (v1.11).
 - [ ] Corregir las causas de cada falso positivo, repetir la muestra fija y comprobar el formato. Registrar quién validó, cuándo y bajo qué versión. Si falta la plantilla, el piloto técnico sigue siendo de prueba.
 
 **Se avanza cuando** hay cero falsos positivos, duplicados o filas sin evidencia, el 100 % de los productos tiene un estado explicado y la reanudación es reproducible. Revisar también cuántas variantes reales se omitieron. Cero filas exportadas no demuestra por sí solo que el método funciona.
@@ -211,18 +238,24 @@ Los porcentajes delimitan etapas del plan. No miden el avance real. El responsab
 
 Desde 0.2.19, la investigación local y la asistencia trabajan en procesos separados. La IA revisa nombres ambiguos, títulos y agrupaciones; también atiende el portal y la preparación explícita de marcas nuevas. No investiga productos no encontrados ni sustituye las validaciones deterministas.
 
+- [ ] Validar con el responsable, uno a uno, los cambios en que intervino la IA durante el lote completo.
 - [ ] Medir con Codex real la duración, el acierto y el consumo de cada intervención.
 - [x] Responsabilidades definidas en README: validador local para hechos y acciones; IA solo para los escenarios aprobados.
 - [x] Lotes acotados por escenario y validación independiente de respuestas; instantáneas inmutables.
 - [x] Cola durable, trabajador aislado y aplicación en puntos seguros sin esperar al modelo.
-- [ ] Evaluar dos consultas de IA simultáneas. Nunca abrir en paralelo páginas del mismo sitio: se mantiene la pausa de 6 segundos.
-- [x] Seis consultas por turno de asistencia, deduplicación y reanudación explícita tras pausa; investigación independiente.
+- [ ] Evaluar dos consultas de IA simultáneas. Nunca abrir en paralelo páginas del mismo sitio: se mantiene la pausa de 10 segundos.
+- [x] Seis consultas por corrida como máximo, agrupadas y sin duplicados; lo pendiente continúa en la siguiente corrida con IA (0.2.22).
 - [ ] Comprobar que el resultado es idéntico en secuencia y en simultáneo.
 
 **Se avanza cuando** se conoce el consumo por producto y el trabajo simultáneo no cambia los resultados.
 
 ## 10. Procesar el lote completo
 
+- [x] Recorrer todos los pendientes o un lote, guardar cada producto y detenerse ante un bloqueo o tres fallos de acceso seguidos (0.2.21).
+- [x] Reintentar al final de cada corrida los fallos de acceso y los productos interrumpidos (0.2.22).
+- [x] Pedir cada página desde Chromium, con 10 segundos de pausa y esperas crecientes ante errores del sitio (0.2.23).
+- [x] Mandar a revisión, con su motivo, lo investigado sin conclusión (0.2.22).
+- [x] Decidido: las familias con más de tres opciones siguen en un solo parent y la IA une opciones (v1.11).
 - [ ] Obtener conformidad con el piloto y la plantilla. Vincularla a export, marca, versión y configuración. Eliminar el límite solo para ese alcance. Una corrección que afecte las reglas devuelve el flujo al piloto.
 - [ ] Estimar duración a partir de consultas nuevas, latencia y pausas del piloto. Confirmar disponibilidad de la sesión y evitar comprometer una fecha sin mediciones.
 - [ ] Continuar por bloques internos con el mismo comando sin límite. Reutilizar el piloto validado. Detener ante cambios de estructura, restricciones, cuota agotada o un nuevo patrón de error. Conservar el avance.
@@ -236,18 +269,21 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 
 - [x] Adelanto (0.2.11): opciones por defecto al iniciar, ejecutadas con una sola tecla, con los pendientes del archivo.
 - [x] Continuar sin IA (0.2.12): confirmar localmente lo que demuestra la ficha oficial y dejar a Codex solo el resto.
-- [ ] Rediseñar el panel inicial: avance del archivo de un vistazo, un único siguiente paso recomendado y lenguaje sin términos técnicos ni rutas internas.
+- [x] Rediseñar todas las pantallas (0.2.25): marcos, avance del archivo de un vistazo y lenguaje sin términos técnicos ni rutas internas.
 - [x] Resumen final en lenguaje llano (0.2.13): qué se resolvió, qué no y por qué, qué cambiaría y qué hacer después.
-- [ ] Mostrar el progreso durante la ejecución: producto actual, terminados, tiempo estimado y consumo.
-- [ ] Simplificar la revisión: comparar antes y después, resaltar los cambios y decidir con una tecla.
-- [ ] Reducir y agrupar el menú completo; ocultar lo avanzado y explicar cada error con la acción que lo resuelve.
-- [ ] Probarlo con una persona que no conozca el proyecto y corregir lo que no entienda.
+- [x] Dos opciones en el inicio; `revisar` queda para aprobar o rechazar casos puntuales, sin Codex ni cuota (0.2.24).
+- [x] Mostrar el progreso durante la ejecución (0.2.25): producto actual, resultado de cada uno, tiempo en curso y cuántos faltan.
+- [x] Mostrar el tiempo estimado para terminar, calculado con el ritmo real de la corrida (0.2.26).
+- [x] El responsable dio por bueno el portal, sin más cambios.
+- [x] Simplificar la revisión (0.2.25): antes y después sin datos internos.
+- [x] Reducir el menú completo a palabras sencillas reunidas en `ayuda` (0.2.25).
+- [ ] Opcional: probarlo con una persona que no conozca el proyecto.
 
 **Se avanza cuando** esa persona puede continuar los pendientes, revisar un resultado y localizar el archivo final sin ayuda.
 
 ## 12. Publicar la versión y cerrar
 
-- [ ] Validar el único CSV final con el contrato vigente. Registrar cantidad de productos por estado, filas, huella del archivo, versión y fecha. Mantener SQLite y el CSV en almacenamiento local controlado.
+- [ ] Validar las dos entregas finales con el contrato vigente. Registrar cantidad de productos por estado, filas, huella del archivo, versión y fecha. Mantener SQLite y el CSV en almacenamiento local controlado.
 - [ ] Actualizar la guía con instalación, comando, diagnóstico, límites y cambios. Ejecutar las pruebas desde un clon limpio. Revisar el contenido del commit y comparar el identificador publicado con el local.
 - [ ] Etiquetar una versión estable únicamente tras la aceptación. Conservar el último código validado y una copia coherente del estado previo a migraciones. Ante una regresión, retirar el CSV afectado y reconstruir desde una versión comprobada.
 - [ ] Definir retención y eliminación de evidencias con el responsable. Registrar en la próxima revisión de versión los sitios que cambiaron, los errores repetidos y la cobertura pendiente.
@@ -293,11 +329,14 @@ Se aborda con lo aprendido en el piloto y el lote. El objetivo es que cualquier 
 - **0.2.16** · No encontrados en No Change y revisión con IA de los grupos sin opciones en la web.
 - **0.2.17** · SKU APL consecutivos sin colisiones, single convertido con -V, búsqueda por identificadores y prueba real de Codex para grupos/nombres de opción.
 - **0.2.18** · Information source por producto/variante y dos entregas automáticas, sin separar casos conectados.
+- **0.2.19** · IA en segundo plano para nombres de opción, títulos y agrupaciones, sin frenar la investigación.
+- **0.2.20** · Avance sin quedarse en un producto con fallo de acceso.
+- **0.2.21** · Portal con dos modos y ejecución de todos los pendientes o por lote.
+- **0.2.22** · Revisión con una tecla, reintento de fallos de acceso, consultas de IA agrupadas con límite por corrida y casos sin conclusión enviados a revisión.
+- **0.2.23** · Visitas hechas por el propio navegador, pausa de 10 segundos y esperas crecientes ante errores 500.
+- **0.2.24** · Resultados demostrados y grupos confirmados directos a completos; solo una separación propuesta por la IA espera decisión.
+- **0.2.25** · Portal rediseñado: marcos, menos datos, progreso en vivo, resumen breve y detalle bajo petición.
 - **0.3** · Piloto real auditado y contrato de salida probado.
 - **1.0** · Lote completo conciliado y aprobado. La fecha se determina tras medir el piloto.
 
 Para cada cambio, crear una rama de alcance acotado, añadir una prueba de regresión y revisar el cambio antes de incorporarlo a la rama principal. Mantener datos reales fuera de Git y no ejecutar la IA real durante pruebas automáticas sin control de consumo.
-
-**Avance 0.2.19.** Asistencia dinámica implementada; prueba real de la cola completada e incorporada sin navegación. Faltan mediciones representativas de precisión/consumo y evaluar si dos consultas de IA simultáneas aportan ventajas. No se afirma cerrada toda la etapa 09.
-
-**Avance 0.2.21:** dos modos iniciales y alcance completo/20/personalizado implementados. Ejecutor de pendientes con checkpoints, parada ante bloqueo y tres fallos de acceso consecutivos. La aceptación real de un bloque de 20 y la conciliación final de Lewmar siguen pendientes; etapa 10 no cerrada.

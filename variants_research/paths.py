@@ -5,6 +5,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 PACKAGE = Path(__file__).resolve().parent
 DEMO = PROJECT / "demo"
 RULES = PROJECT / "reglas" / "variantes.json"
+DATA = "datos"  # lo interno de cada export; a su lado solo quedan las hojas para la persona
 
 
 def cache_dir(root):
@@ -12,7 +13,14 @@ def cache_dir(root):
 
 
 def export_dir(root, identity):
-    return Path(root) / "exports" / ("export-" + identity)
+    """Carpeta interna del export. Las hojas se publican en `sheets_dir`."""
+    return Path(root) / "exports" / ("export-" + identity) / DATA
+
+
+def sheets_dir(folder):
+    """Carpeta visible de las hojas; un trabajo aislado guarda las suyas junto a sus datos."""
+    folder = Path(folder)
+    return folder.parent if folder.name == DATA else folder
 
 
 def evidence_dir(root, identity):

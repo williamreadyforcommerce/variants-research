@@ -58,9 +58,38 @@ class SKUTests(unittest.TestCase):
             self.assertEqual(rows, source)
             self.assertEqual(operations[0]["status"], "review")
 
-    def test_other_single_transferred_keeps_its_sku(self):
-        source = [single(), single("other", "002", "APL999999")]
-        _, (rows, _, _) = plan(source, ["001", "002", "003"])
-        moved = [row for row in rows if row["Part Numbers"] == "002"]
-        self.assertEqual({row["SKU"] for row in moved}, {"APL999999"})
-        self.assertEqual({row["Action"] for row in moved}, {"Delete", "New Product"})
+
+class TransferredSKUTests(unittest.TestCase):
+    """Lo trasladado toma el SKU de su parent de destino; solo lo que no cambia de parent conserva el suyo."""
+
+    def test_single_moved_to_an_existing_parent_continues_its_sequence(self):
+        for separator in ("-", "-V"):
+            with self.subTest(separator=separator):
+                source = [*parent(), single("other", "003", "APL999999", Barcodes="000777")]
+                source[1]["SKU"], source[2]["SKU"] = f"APL123456{separator}1", f"APL123456{separator}4"
+                _, (rows, _, _) = plan(source, ("001", "002", "003"))
+                moved = {row["Action"]: row for row in rows if row["Part Numbers"] == "003"}
+                self.assertEqual(moved["Delete"], {**source[3], "Action": "Delete"})
+                self.assertEqual((moved["New Product"]["SKU"], moved["New Product"]["Barcodes"]),
+                                 (f"APL123456{separator}5", "000777"))
+                self.assertEqual([row["SKU"] for row in rows[1:3]], [source[1]["SKU"], source[2]["SKU"]])
+
+    def test_singles_joined_into_a_converted_one_follow_its_base_in_row_order(self):
+        source = [single(sku="APL123456"), single("z", "009", "APL888888"), single("y", "003", "APL999999")]
+        _, (rows, _, _) = plan(source, ("001", "003", "009", "002"))
+        self.assertEqual([(row["Part Numbers"], row["SKU"]) for row in rows if row["Action"] == "New Product"],
+                         [("001", "APL123456-V1"), ("009", "APL123456-V2"), ("003", "APL123456-V3"), ("002", "APL123456-V4")])
+
+    def test_the_plan_is_rejected_if_a_moved_variant_keeps_another_sku(self):
+        source = [*parent(), single("other", "003", "APL999999")]
+        info, (rows, lineage, _) = plan(source, ("001", "002", "003"))
+        next(row for row in rows if row["Part Numbers"] == "003" and row["Action"] == "New Product")["SKU"] = "APL999999"
+        with self.assertRaisesRegex(ValueError, "parent de destino"):
+            validate_plan(source, rows, lineage, info)
+
+    def test_a_parent_without_a_clear_pattern_waits_for_review(self):
+        source = [*parent(), single("other", "003", "APL999999")]
+        source[1]["SKU"] = "CUSTOM"
+        _, (rows, _, operations) = plan(source, ("001", "002", "003"))
+        self.assertEqual([row["Action"] for row in rows], [""] * 4)
+        self.assertIn("formato APL", operations[0]["reason"])

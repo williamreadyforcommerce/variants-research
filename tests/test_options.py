@@ -9,7 +9,7 @@ from tests.fixtures import business_records, report
 from variants_research import main
 from variants_research.codex import CodexUnavailable
 from variants_research.exports.audit import clarify_export, decide, review_case
-from variants_research.exports.summary import summary_lines
+from variants_research.exports.summary import detail_lines, summary_lines
 from variants_research.exports.workflow import workflow
 from variants_research.portal.commands import command
 from variants_research.portal.shortcuts import shortcuts
@@ -51,7 +51,7 @@ class OptionNameTests(unittest.TestCase):
         result = clarify_export(self.path, self.runs, engine=self.engine())
         self.assertEqual(self.options(result), {("Buttons", "3 Button"), ("Buttons", "5 Button")})
         self.assertEqual(result["option_names"]["pending"], 0)
-        self.assertIn("Variant → Buttons", "\n".join(summary_lines(result)))
+        self.assertIn("Variant → Buttons", "\n".join(detail_lines(result)))
 
     def test_reviewed_names_survive_reconstruction_without_asking_again(self):
         clarify_export(self.path, self.runs, engine=self.engine())
@@ -95,13 +95,27 @@ class OptionNameTests(unittest.TestCase):
 
     def test_codex_key_prioritizes_research_without_waiting_for_names(self):
         result = workflow(self.path, self.runs)
-        self.assertIn("Solicita que Codex", "\n".join(summary_lines(result)))
+        self.assertIn("puede aclarar 1 caso", "\n".join(summary_lines(result)))
         option = {o.key: o for o in shortcuts(*snapshot(self.root))}["2"]
         self.assertEqual(option.actions[0]["kind"], "run_export_batch")
         self.assertIn("--run-export-batch", command(option.actions[0], self.root))
         clarify_export(self.path, self.runs, engine=self.engine())
         option = {o.key: o for o in shortcuts(*snapshot(self.root))}["2"]
         self.assertEqual(option.actions[0]["kind"], "run_export_batch")
+
+    def test_answer_saved_before_fingerprints_is_kept_while_the_options_match(self):
+        result = workflow(self.path, self.runs)
+        clarify_export(self.path, self.runs, engine=self.engine())
+        saved = Path(result["csv"]).parent / "datos" / "opciones.json"
+        data = json.loads(saved.read_text(encoding="utf-8"))
+        for entry in data.values():
+            del entry["facts"]
+        saved.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(workflow(self.path, self.runs)["option_names"]["changed"][0]["to"], "Buttons")
+        for entry in data.values():
+            entry["names"] = {"Otra": "Buttons"}
+        saved.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(workflow(self.path, self.runs)["option_names"]["changed"], [])
 
     def test_cli_mode(self):
         with (patch("variants_research.main.ROOT", self.root), patch("builtins.print"),

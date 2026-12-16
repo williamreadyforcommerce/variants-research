@@ -1,30 +1,26 @@
 """Resumen en lenguaje llano de una propuesta, reconstruido desde los archivos guardados."""
 from pathlib import Path
 
+from ..frame import short
 from ..policy import normalize
 from ..research.local import NO_VARIANTS, NOT_FOUND
 from ..storage import read_json
 from .options import VAGUE
-from .outcomes import AWAITING, GROUPED, explain
+from .outcomes import AWAITING, GROUPED, access_failed, explain, needs_decision
 
-# Resultado -> (línea del total, título de su lista).
-GROUPS = {
-    NO_VARIANTS: ("= {} con ficha oficial, sin variantes publicadas",
-                  "CON FICHA OFICIAL, SIN VARIANTES PUBLICADAS (se conservan como están)"),
-    GROUPED: ("⇄ {} con su agrupación revisada por la IA", "AGRUPACIÓN REVISADA POR LA IA (falta tu aprobación)"),
-    NOT_FOUND: ("✖ {} no encontrados en la web oficial", "NO ENCONTRADOS EN LA WEB OFICIAL (quedan en No Change con la nota)"),
-    "": ("○ {} por revisar", "POR REVISAR (no se cambia nada en ellos)"),
-}
+GROUPS = {NO_VARIANTS: "SIN VARIANTES PUBLICADAS", GROUPED: "GRUPOS REVISADOS POR LA IA",
+          NOT_FOUND: "NO ENCONTRADOS", "": "POR REVISAR"}
+STOPS = {"access_restriction": "! La web limitó el acceso. El avance está guardado; continúa mañana.",
+         "repeated_access_errors": "! La web falló varias veces seguidas. El avance está guardado; inténtalo más tarde."}
 
 
-def summary_lines(plan):
-    """Líneas listas para la terminal. Solo lee; no recalcula la propuesta."""
-    folder = Path(plan["csv"]).parent
+def _collect(plan):
+    """Productos del alcance repartidos por resultado. Solo lee; no recalcula la propuesta."""
+    folder = Path(plan["status_file"]).parent
     products = read_json(folder / "status.json")["products"]
     cases = read_json(folder / "cases.json")
-    awaiting = {item["slug"]: item["reason"] for item in read_json(folder / AWAITING, {}).values()}
     scope = plan.get("requested_slugs") or ([plan["requested_slug"]] if plan.get("requested_slug") else [])
-    selected = scope or [slug for slug, product in products.items() if product["Status"] != "pending"]
+    selected = [slug for slug in scope or products if products[slug]["Status"] != "pending"]
     # Lo que la IA acaba de revisar se muestra aunque sea de otra muestra.
     selected = list(dict.fromkeys([*selected, *plan.get("grouping", {}).get("reviewed", [])]))
     groups = {outcome: [slug for slug in selected if products[slug].get("outcome") == outcome]
@@ -32,86 +28,97 @@ def summary_lines(plan):
     classified = {slug for slugs in groups.values() for slug in slugs}
     solved = [slug for slug in selected if cases[products[slug]["case_id"]]["can_validate"] and slug not in classified]
     groups[""] = [slug for slug in selected if slug not in {*solved, *classified}]
-    solved_cases = list({products[slug]["case_id"]: cases[products[slug]["case_id"]] for slug in solved}.values())
-    helped = sum(explain(awaiting.get(slug) or products[slug]["reason"])[1] for slug in groups[""])
-    doubtful = plan.get("grouping", {}).get("pending", 0)
-    decidable = any(case["Status"] == "researched" for case in solved_cases) or any(
-        products[slug]["Status"] == "researched" for slug in groups[GROUPED])
-    waiting = sum(products[slug]["Status"] == NO_VARIANTS for slug in groups[NO_VARIANTS])
-    names = plan.get("option_names", {"pending": 0, "changed": []})
-    return [
-        *_header(plan, scope, solved, groups),
-        *_solved(solved_cases),
-        *_renamed(names["changed"]),
-        *_unsolved(groups, products),
-        *_changes(solved_cases),
-        *_next_step(decidable, groups, names["pending"], helped, waiting, doubtful),
-        "", "  ARCHIVO PARA REVISAR", f"  {plan['xlsx']}",
-        f"  Reúne los {len(plan.get('explored_slugs') or selected)} productos analizados hasta ahora. "
-        "La columna Status Detail explica cada uno.",
-        *_delivery_lines(plan),
-        *_assistance_lines(plan),
-        *_batch_lines(plan),
-    ]
+    return folder, products, cases, groups, solved
 
 
-def _delivery_lines(plan):
+def summary_lines(plan):
+    """Lo esencial: qué se resolvió, qué sigue y dónde está."""
+    folder, products, cases, groups, solved = _collect(plan)
+    awaiting = {item["slug"]: item for item in read_json(folder / AWAITING, {}).values()}
+    silent = [slug for slug in groups[""] if access_failed(awaiting.get(slug, products[slug]))]
+    splits = sum(needs_decision(GROUPED, products[slug]["Status"], cases[products[slug]["case_id"]]["action_counts"])
+                 for slug in groups[GROUPED])
+    unresolved = len(groups[""]) - len(silent)
+    counts = (("✓  Con variantes", len(solved)), ("✓  Grupos revisados por la IA", len(groups[GROUPED])),
+              ("=  Sin variantes publicadas", len(groups[NO_VARIANTS])), ("–  No encontrados", len(groups[NOT_FOUND])),
+              ("↻  La web no respondió", len(silent)), ("!  Por revisar", unresolved))
+    pending = sum(product["Status"] == "pending" for product in products.values())
+    stop = STOPS.get(plan.get("batch", {}).get("stop_reason"))
+    return [_duration(plan, len(solved) + sum(map(len, groups.values()))), "",
+            *(f"{label:<34}{count:>6}" for label, count in counts if count),
+            *(["", stop] if stop else []),
+            "", "QUÉ SIGUE", *_next_step(plan, pending, splits, unresolved, len(silent)),
+            *_files(plan), "", "· Escribe abrir para ver los archivos, o detalle para ver cada producto."]
+
+
+def _duration(plan, total):
+    text = f"{total} producto" + ("s" if total != 1 else "")
+    metrics = plan.get("metrics", {})
+    if "elapsed_seconds" not in metrics:
+        return text + " con avances"
+    minutes, seconds = divmod(round(metrics["elapsed_seconds"]), 60)
+    return f"{text} en " + (f"{minutes} min {seconds} s" if minutes else f"{seconds} s")
+
+
+def _next_step(plan, pending, splits, unresolved, silent):
+    for_ai = plan.get("grouping", {}).get("pending", 0)
+    names = sum(plan.get(kind, {}).get("pending", 0) for kind in ("option_names", "option_merges"))
+    lines = []
+    if pending:
+        lines.append(f"Faltan {pending} productos: continúa con la opción 1 o 2.")
+    if silent:
+        lines.append("Los que no respondieron se reintentan solos al final.")
+    if splits:
+        lines.append(f"La IA propone separar {splits} " + ("grupos" if splits > 1 else "grupo") + ": escribe revisar.")
+    if for_ai or names:
+        lines.append(f"La opción 2 puede aclarar {for_ai + names} " + ("casos" if for_ai + names > 1 else "caso") + " con IA.")
+    if unresolved - for_ai > 0:
+        lines.append(f"Decide sobre {unresolved - for_ai} por revisar: el motivo está en requieren_revision.")
+    if not pending:
+        lines.append("Comprueba una muestra de resultados_completos antes de importarlo.")
+    return lines
+
+
+def _files(plan):
     deliveries = plan.get("deliveries")
     if not deliveries:
         return []
-    return ["", "  EXPORTS", "  Resultados completos: " + deliveries["complete"]["path"],
-            "  Requieren revisión: " + deliveries["review"]["path"],
-            "  Information source contiene los enlaces. Los productos sin investigar quedan fuera."]
+    return ["", "ARCHIVOS (CSV Y EXCEL)", *(f"{name:<34}{deliveries[kind]['rows']:>6} filas" for kind, name in (
+        ("complete", "resultados_completos"), ("review", "requieren_revision")))]
 
 
-def _assistance_lines(plan):
-    state = plan.get("assistance")
-    if not state:
-        return []
-    return ["", "  ASISTENCIA EN SEGUNDO PLANO",
-            "  La investigación no espera a Codex. Las respuestas se incorporan en el siguiente paso seguro.",
-            ("  Asistencia pausada; continuar con Codex permite reanudarla." if state.get("paused")
-             else "  Estado de las revisiones: " + str(state.get("jobs", state.get("state", "pendiente"))))]
-
-
-def _header(plan, scope, solved, groups):
-    lines = ["", "  RESUMEN", "  " + "─" * 60]
-    metrics = plan.get("metrics")
-    if metrics and "elapsed_seconds" in metrics:
-        minutes, seconds = divmod(round(metrics["elapsed_seconds"]), 60)
-        counts = metrics["counts"]
-        requests = counts.get("ai_request_started", 0)
-        lines.append(f"  Duró {minutes} min {seconds} s · {counts.get('page_visit_started', 0)} páginas visitadas · "
-                     + (f"{requests} consultas a Codex" if requests else "no usó cuota de Codex"))
-    total = len(solved) + sum(map(len, groups.values()))
-    lines += [f"  Productos {'analizados' if scope else 'con avances'}: {total}",
-              f"    ✔ {len(solved)} con variantes demostradas en la web oficial",
-              *("    " + GROUPS[outcome][0].format(len(slugs)) for outcome, slugs in groups.items() if slugs)]
-    return lines
+def detail_lines(plan):
+    """Cada producto con su resultado y, si quedó sin resolver, su motivo."""
+    _, products, cases, groups, solved = _collect(plan)
+    solved_cases = list({products[slug]["case_id"]: cases[products[slug]["case_id"]] for slug in solved}.values())
+    lines = [*_solved(solved_cases), *_combined(plan.get("option_merges", {}).get("changed", [])),
+             *_renamed(plan.get("option_names", {}).get("changed", [])),
+             *_unsolved(groups, products), *_changes(solved_cases)]
+    return lines[1:] or ["Todavía no hay productos revisados."]
 
 
 def _solved(cases):
     if not cases:
         return []
-    lines = ["", "  CON VARIANTES DEMOSTRADAS"]
-    for number, case in enumerate(cases, 1):
+    lines = ["", "CON VARIANTES"]
+    for case in cases:
         facts = _facts(case)
         names = " + ".join(facts["options"])
-        lines.append(f"  {number}. {_short(facts['title'])}")
-        lines.append(f"     {facts['variants']} variantes por {names} · " + {0: "ninguna nueva", 1: "1 nueva"}.get(
+        lines.append(f"✓ {short(facts['title'], 60)}")
+        lines.append(f"  {facts['variants']} variantes por {names} · " + {0: "ninguna nueva", 1: "1 nueva"}.get(
                          facts["new"], f"{facts['new']} nuevas")
                      + (f" · reúne {len(case['slugs'])} productos en uno" if len(case["slugs"]) > 1 else ""))
         if case["Status"] in {"validated", "rejected"}:
-            lines.append("     Tu decisión: " + ("aprobado" if case["Status"] == "validated" else "rechazado"))
+            lines.append("  Tu decisión: " + ("aprobado" if case["Status"] == "validated" else "rechazado"))
         if facts["renamed"]:
             old, new = facts["renamed"][0]
-            lines.append(f"     Se actualizan en su misma fila {len(facts['renamed'])} variantes que ya tenías "
+            lines.append(f"  Se actualizan en su misma fila {len(facts['renamed'])} variantes que ya tenías "
                          f"({old} → {new})")
         if facts["old_title"]:
-            lines.append(f"     Título nuevo; antes: {_short(facts['old_title'], 60)}")
+            lines.append(f"  Título nuevo; antes: {short(facts['old_title'], 60)}")
         vague = [name for name in facts["options"] if normalize(name) in VAGUE]
         if vague:
-            lines.append(f"     Ojo: «{vague[0]}» no explica bien qué diferencia a las variantes")
+            lines.append(f"  Ojo: «{vague[0]}» no explica bien qué diferencia a las variantes")
     return lines
 
 
@@ -134,11 +141,18 @@ def _facts(case):
             "old_title": old_title if old_title != root["Title"] else ""}
 
 
+def _combined(changes):
+    if not changes:
+        return []
+    return ["", "OPCIONES UNIDAS PARA QUEDAR EN TRES",
+            *(f"  - {' + '.join(change['from'])} → {change['to']} · {short(change['model'], 30)}" for change in changes)]
+
+
 def _renamed(changes):
     if not changes:
         return []
-    return ["", "  NOMBRES DE OPCIÓN ACLARADOS POR CODEX (los valores no cambian)",
-            *(f"    - {change['from']} → {change['to']} · {_short(change['model'])}" for change in changes)]
+    return ["", "NOMBRES DE OPCIÓN ACLARADOS",
+            *(f"  - {change['from']} → {change['to']} · {short(change['model'], 30)}" for change in changes)]
 
 
 def _options(row):
@@ -151,15 +165,15 @@ def _unsolved(groups, products):
     for outcome, slugs in groups.items():
         if not slugs:
             continue
-        lines += ["", "  " + GROUPS[outcome][1]]
+        lines += ["", GROUPS[outcome]]
         reasons = {}
         for slug in slugs:
             # El enlace de cada producto está en el archivo; aquí solo se agrupa por motivo.
             text = products[slug].get("detail", "").split(" https://")[0] or explain(products[slug]["reason"])[0]
             reasons.setdefault(text, []).append(slug)
         for text, members in reasons.items():
-            lines.append(f"  {text}")
-            lines += [f"    - {_short(products[slug]['title'])}" for slug in members]
+            lines.append(f"· {text}")
+            lines += [f"  - {short(products[slug]['title'], 58)}" for slug in members]
     return lines
 
 
@@ -171,46 +185,7 @@ def _changes(cases):
     existing = {row["Part Numbers"] for case in cases for row in case["before"]}
     new = sum(row["Part Numbers"] not in existing for row in active)
     without_sku = sum(not row["SKU"] for row in active)
-    return ["", "  QUÉ CAMBIARÍA EN TU CATÁLOGO (es una propuesta; no se ha aplicado nada)",
-            f"    {sum(len(case['slugs']) for case in cases)} productos actuales quedarían en {len(cases)}",
-            f"    {len(active)} variantes: {len(active) - new} ya las tienes y {new} son nuevas"
+    return ["", "QUÉ CAMBIARÍA EN TU CATÁLOGO",
+            f"  {sum(len(case['slugs']) for case in cases)} productos actuales quedarían en {len(cases)}",
+            f"  {len(active)} variantes: {len(active) - new} ya las tienes y {new} son nuevas"
             + (f" ({without_sku} sin SKU asignado)" if without_sku else "")]
-
-
-def _next_step(decidable, groups, names, helped, waiting, doubtful):
-    lines = ["", "  QUÉ HACER AHORA"]
-    if doubtful:
-        lines.append(f"    Solicita que Codex revise si {doubtful} "
-                     + ("productos están bien agrupados" if doubtful > 1 else "producto está bien agrupado")
-                     + " o sus variantes deben pasar a single (usa cuota).")
-    if names:
-        lines.append(f"    Solicita que Codex revise los nombres de opción de {names} "
-                     + ("grupos" if names > 1 else "grupo") + " antes de aprobar (usa cuota).")
-    if decidable:
-        lines.append("    Escribe qué grupo quieres revisar para aprobarlo o rechazarlo.")
-    if waiting:
-        lines.append(f"    Solicita revisar los productos sin variantes publicadas ({waiting}).")
-    if groups[NOT_FOUND]:
-        lines.append(f"    Comprueba la referencia de los no encontrados ({len(groups[NOT_FOUND])}): Codex no los resolvería.")
-    if helped:
-        lines.append(f"    Solicita que Codex intente resolver {helped} (usa cuota).")
-    rest = len(groups[""]) - helped - doubtful
-    if rest > 0:
-        lines.append(f"    {rest} por revisar necesitan una decisión tuya o una mejora del programa.")
-    return lines if len(lines) > 2 else [*lines, "    No queda nada pendiente en este alcance."]
-
-
-def _short(title, size=74):
-    return title if len(title) <= size else title[:size - 1] + "…"
-
-
-def _batch_lines(plan):
-    batch = plan.get("batch")
-    if not batch:
-        return []
-    reasons = {"completed": "Tamaño del lote alcanzado", "no_unattempted_products": "Sin pendientes elegibles no intentados",
-               "access_restriction": "Pausa por restricción de acceso", "repeated_access_errors": "Pausa por errores repetidos",
-               "interrupted": "Lote interrumpido; avance guardado"}
-    return ["", "  LOTE", f"  Productos procesados: {batch['processed']}",
-            "  " + reasons.get(batch["stop_reason"], batch["stop_reason"]),
-            f"  Sin investigar: {batch['remaining']}. Los casos de revisión se conservan separados."]

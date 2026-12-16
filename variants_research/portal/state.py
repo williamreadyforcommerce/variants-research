@@ -12,7 +12,7 @@ from ..catalog import digest, local_sample
 from ..exports.evidence import evidence_reports
 from ..exports.families import apply_evidence, read_export
 from ..exports.inventory import MAX_REFERENCES, child_indexes, pilot_candidates
-from ..exports.outcomes import AWAITING
+from ..exports.outcomes import AWAITING, access_failed
 from ..exports.pilot import FINISHED, NEEDS_AI
 from ..exports.workflow import inspect_local
 from ..paths import PROJECT, cache_dir, evidence_dir, evidence_files
@@ -42,7 +42,7 @@ class _Snapshot:
 
     def __init__(self, root):
         self.root, self.runs = root, root / "runs"
-        self.state = {"files": [], "runs": [], "reports": [], "brands": [], "warnings": [], "roadmap": []}
+        self.state = {"files": [], "runs": [], "reports": [], "brands": [], "warnings": [], "roadmap": [], "next": []}
         self.actions = {}
         self.reports = []
 
@@ -128,6 +128,8 @@ class _Snapshot:
         try:
             text = (self.root / "docs" / "ROADMAP.md").read_text(encoding="utf-8")
             self.state["roadmap"] = [line[6:] for line in text.splitlines() if line.startswith("- [ ] ")]
+            following = text.partition("**Orden de lo que sigue.**")[2].partition("\n## ")[0]
+            self.state["next"] = [line for line in following.splitlines() if line[:1].isdigit()]
         except OSError:
             self._warn("ROADMAP.md no disponible")
 
@@ -318,7 +320,7 @@ class _Snapshot:
             return
         entry["proposal"] = {k: plan[k] for k in ("proposed", "review", "output_rows")}
         entry["plan"] = relative(path, self.root)
-        groups = plan.get("option_names", {}).get("pending", 0)
+        groups = sum(plan.get(kind, {}).get("pending", 0) for kind in ("option_names", "option_merges"))
         products = plan.get("grouping", {}).get("pending", 0)
         titles = plan.get("title_reviews", {}).get("pending", 0)
         if groups or products or titles:
@@ -360,7 +362,7 @@ class _Snapshot:
                 self._action(f"{key}:{number}", "investigate_export", label.format(number),
                              input=source, slug=group["slug"], **details)
         failed = next((g for g in waiting if any(
-            str(index) in awaiting and not awaiting[str(index)].get("outcome")
+            access_failed(awaiting.get(str(index), {}))
             for index in child_indexes(g))), None)
         if failed:
             self._action(f"retry_access:{number}", "investigate_export",

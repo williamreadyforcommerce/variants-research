@@ -5,7 +5,7 @@ from collections import defaultdict
 from ..catalog import MAX_OPTIONS, digest
 from ..policy import literal, normalize
 from .inventory import child_indexes
-from .skus import VariantSKUs, converted_sku
+from .skus import VariantSKUs, converted_sku, same_pattern
 from .tables import (
     ACTION_VALUES,
     IDS,
@@ -92,15 +92,17 @@ class ActionPlanner:
             anchor = self.row_group[dest["template_index"]]
             converted = dest["root_index"] is None and anchor["kind"] == "single"
             own_ref = self.source[dest["template_index"]]["Part Numbers"]
-            refs = [ref for ref in family["variants"]
-                    if not self._owners(family, ref) or (converted and ref == own_ref)]
+            # Solo conserva su SKU la variante que ya estaba en el parent de destino.
+            refs = [ref for ref in family["variants"] if converted or not any(
+                self.row_group[index] is anchor for index in self._owners(family, ref))]
             if not refs:
                 continue
             try:
                 rows = ([self.source[dest["template_index"]]] if converted else
                         [self.source[i] for i in child_indexes(anchor)])
                 sequence = self.skus.sequence(rows, converted=converted)
-                refs.sort(key=lambda ref: (ref != own_ref if converted else False, ref))
+                refs.sort(key=lambda ref, family=family, own=own_ref if converted else None: (
+                    own is not None and ref != own, min(self._owners(family, ref), default=len(self.source)), ref))
                 pending[key] = sequence, refs
             except ValueError as error:
                 self.invalid[key] = str(error)
@@ -413,6 +415,9 @@ def _family_title(row, family):
 def _check_options(variants):
     names, combinations = None, set()
     for options in variants:
+        if len(options) > MAX_OPTIONS:
+            raise ValueError(f"La familia oficial tiene {len(options)} opciones ({', '.join(name for name, _ in options)}). "
+                             f"La IA debe unirlas en {MAX_OPTIONS} sin perder valores ni variantes.")
         fields = tuple(normalize(name) for name, _ in options)
         combination = tuple(normalize(value) for _, value in options)
         if (not 1 <= len(options) <= MAX_OPTIONS or (names is not None and fields != names)
@@ -452,6 +457,7 @@ def validate_plan(source, output, lineage, info):
         elif row["Action"] == "Delete" and group["kind"] == "parent" and index == group["indexes"][0]:
             if any(originals[i]["Action"] != "Delete" for i in child_indexes(group)):
                 raise ValueError("No se puede eliminar un parent que conserva hijas")
+    _check_moved_skus(source, output, lineage)
     _check_active_identifiers(output, new_rows)
 
 
@@ -537,6 +543,20 @@ def _check_conversion(index, source, output, lineage, group, roles):
                    if origin.get("source_index") is None and row["Slug"] == slug and row["Part Numbers"])
     if copies[0] != position + 1 or siblings < 2:
         raise ValueError("La primera hija debe ser el single original y deben existir al menos dos variantes")
+
+
+def _check_moved_skus(source, output, lineage):
+    """Una variante traída de otro producto sigue el patrón SKU del parent que la recibe."""
+    destinations = {row["Slug"] for row in source}
+    for row, origin in zip(output, lineage, strict=True):
+        index = origin.get("copied_from_index")
+        if (origin.get("role") != "new_child" or index is None or source[index]["Slug"] == row["Slug"]
+                or row["Slug"] not in destinations):
+            continue
+        siblings = [other["SKU"] for other in output
+                    if other["Slug"] == row["Slug"] and other["Part Numbers"] and other["Action"] != "Delete"]
+        if row["SKU"] == source[index]["SKU"] or not same_pattern(siblings):
+            raise ValueError("Una variante trasladada debe seguir el SKU de su parent de destino")
 
 
 def _check_active_identifiers(output, new_rows):

@@ -3,14 +3,20 @@ from collections import Counter
 from pathlib import Path
 
 from ..catalog import digest
+from ..paths import sheets_dir
 from ..storage import atomic_json, read_json
 from .actions import MISSING_EVIDENCE, validate_plan
 from .information import without_links
 from .outcomes import STATUSES, case_detail, load_attempts
 
-LABELS = {"pending": "Pendiente", "researching": "Investigando", "researched": "Investigado · falta revisión",
-          "needs_review": "Requiere revisión", "no_variants": "Sin variantes publicadas",
-          "not_found": "No encontrado en la web oficial", "validated": "Validado", "rejected": "Rechazado"}
+LABELS = {"pending": "Pendiente", "researching": "Investigando", "researched": "Con variantes",
+          "needs_review": "Por revisar", "no_variants": "Sin variantes publicadas",
+          "not_found": "No encontrado", "validated": "Aprobado", "rejected": "Rechazado"}
+MARKS = {"researched": "✓", "validated": "✓", "no_variants": "=", "not_found": "–"}
+
+
+def labelled(status):
+    return f"{MARKS.get(status, '!')}  {LABELS[status]}"
 REVIEWED = {"validated", "rejected"}
 
 
@@ -50,12 +56,13 @@ def build_review(frame, info, output, lineage, operations, folder):
         proposals[component_of[owner]].append(row)
     by_slug = {op["slug"]: op for op in operations}
     journal = read_json(folder / "progreso.json", {})
+    # Lo ya investigado sin una respuesta útil requiere revisión; no vuelve a figurar como pendiente.
     journal = {**{key: attempt for key, attempt in load_attempts(folder).items()
-                  if "Visita detenida en " in attempt.get("reason", "")}, **journal}
+                  if not attempt.get("outcome")}, **journal}
     cases, group_case = {}, {}
     for slugs, rows in zip(components, proposals, strict=True):
         case = _case(slugs, source, [groups[s] for s in slugs], rows, [by_slug[s] for s in slugs],
-                     journal, [info["sha256"], folder.name])
+                     journal, [info["sha256"], sheets_dir(folder).name])
         cases[case["id"]] = case
         group_case.update(dict.fromkeys(slugs, case["id"]))
     return cases, group_case, owners

@@ -1,0 +1,398 @@
+REPORTE DEL PROYECTO: VARIANTS RESEARCH
+Versión 0.2.26 · 15 de diciembre de 2026
+
+
+CONTENIDO
+
+ 1. Qué es
+ 2. Qué problema resuelve
+ 3. Cómo funciona, paso a paso
+ 4. Cómo se usa
+ 5. Qué archivos entrega
+ 6. Reglas que siempre cumple
+ 7. Qué hace el script y qué hace la IA
+ 8. Con qué está construido
+ 9. Cómo está organizado el código
+10. Funciones principales
+11. Dónde guarda la información
+12. Seguridad y privacidad
+13. Cómo se comprueba que funciona
+14. Resultados hasta hoy
+15. Qué falta
+16. Glosario
+
+
+------------------------------------------------------------------------------
+1. QUÉ ES
+------------------------------------------------------------------------------
+
+Es un programa que se ejecuta en el computador. Toma un archivo de productos
+exportado del catálogo (PIM), busca cada producto en la web oficial de su marca
+y averigua si tiene variantes: tallas, colores, medidas, voltajes, etc.
+
+Al final entrega hojas de CSV y Excel con los productos organizados en grupos
+y con la acción que corresponde a cada fila.
+
+El programa no modifica el PIM ni el archivo original. Solo prepara las hojas.
+
+
+------------------------------------------------------------------------------
+2. QUÉ PROBLEMA RESUELVE
+------------------------------------------------------------------------------
+
+En el catálogo hay productos sueltos que en realidad son versiones de un mismo
+producto. Por ejemplo, un interruptor de 50A y otro de 70A pueden aparecer
+como dos productos, aunque la marca los vende como uno solo con dos opciones.
+
+Hacer esto a mano exige buscar cada referencia en la web, comparar opciones,
+crear los grupos, asignar SKU y anotar de dónde salió cada dato. El programa
+hace ese trabajo y guarda el enlace que respalda cada resultado.
+
+
+------------------------------------------------------------------------------
+3. CÓMO FUNCIONA, PASO A PASO
+------------------------------------------------------------------------------
+
+ 1. LEE EL ARCHIVO
+    Abre el CSV o Excel y trata todo como texto, para no perder ceros ni
+    alterar códigos. Distingue productos sueltos y grupos que ya existen.
+
+ 2. BUSCA EN LA WEB OFICIAL
+    Abre la web de la marca con un navegador real y busca por número de parte
+    o por código de barras. Espera al menos 10 segundos entre páginas.
+
+ 3. LEE LA FICHA
+    Extrae las opciones, los valores y la referencia de cada variante.
+
+ 4. COMPRUEBA
+    Verifica que la marca, la referencia y las opciones coincidan. Si algo no
+    se puede demostrar, no lo da por bueno.
+
+ 5. PIDE AYUDA A LA IA, SOLO SI HACE FALTA
+    La IA aclara nombres, títulos, grupos dudosos y familias con demasiadas
+    opciones. El programa revisa su respuesta antes de usarla.
+
+ 6. ARMA LA PROPUESTA
+    Crea los grupos, asigna los SKU y marca la acción de cada fila.
+
+ 7. VERIFICA Y ENTREGA
+    Vuelve a leer las hojas para confirmar que nada cambió y las publica.
+
+El avance se guarda después de cada producto. Si se detiene, continúa donde
+quedó.
+
+
+------------------------------------------------------------------------------
+4. CÓMO SE USA
+------------------------------------------------------------------------------
+
+ 1. Poner el archivo exportado en la carpeta "files".
+ 2. Abrir una terminal en la carpeta del proyecto y escribir:
+
+       npm run variants-research
+
+ 3. Elegir una opción:
+
+       1   Script sin IA
+       2   Script con IA asistente
+
+También se pueden escribir estas palabras en el portal:
+
+       estado        ver el avance
+       resultados    ver el resumen
+       detalle       ver cada producto y su motivo
+       abrir         abrir la carpeta de los archivos
+       revisar       aprobar o rechazar un caso
+       roadmap       ver lo que sigue del proyecto
+       ayuda         ver todas las opciones
+
+Durante la corrida se ve el producto actual, su resultado, cuántos faltan y el
+tiempo aproximado que queda. Ctrl+C la detiene sin perder el avance.
+
+
+------------------------------------------------------------------------------
+5. QUÉ ARCHIVOS ENTREGA
+------------------------------------------------------------------------------
+
+Cada archivo investigado tiene su carpeta dentro de "runs/exports". A la vista
+solo hay tres hojas, cada una en CSV y en Excel:
+
+ - catalogo_propuesto      Todo el catálogo: lo resuelto y lo pendiente.
+ - resultados_completos    Lo demostrado. Revisar una muestra antes de
+                           importar.
+ - requieren_revision      Lo que no se encontró o necesita una decisión,
+                           con su motivo.
+
+La subcarpeta "datos" guarda lo que el programa necesita por dentro. No hace
+falta abrirla.
+
+Las hojas usan las mismas columnas del archivo de muestra y añaden:
+
+ - Action                  Qué hacer con la fila.
+ - Information source      Enlace de donde salió la información.
+ - Status y Status Detail  Estado y explicación. No aparecen en
+                           resultados_completos.
+
+Valores de Action:
+
+ - New Product    Crear la fila, o actualizar una variante en su mismo grupo.
+ - Re-Create      Volver a crear el producto principal del grupo.
+ - Delete         Retirar la fila, porque pasa a otro producto.
+ - No Change      Dejarla igual.
+ - (vacío)        Todavía no está resuelta.
+
+
+------------------------------------------------------------------------------
+6. REGLAS QUE SIEMPRE CUMPLE
+------------------------------------------------------------------------------
+
+ - No inventa variantes, referencias, códigos de barras ni valores.
+ - No pierde filas: toda fila original sigue teniendo su correspondencia.
+ - Si un producto no se encuentra en la web oficial, queda en No Change con
+   una nota. Un fallo de la página no se toma como "no encontrado".
+ - Si hay que corregir una variante que sigue en su grupo, se corrige en su
+   propia fila, sin borrarla y volver a crearla.
+ - SKU: la variante que ya estaba en el grupo conserva el suyo. La que entra,
+   sea nueva o venga de otro producto, recibe el siguiente SKU del grupo.
+   Ejemplo: si el grupo termina en APL123456-V3, la siguiente es
+   APL123456-V4.
+ - Cuando un producto suelto se convierte en grupo, su SKU es la base:
+   APL123456-V1, APL123456-V2, etc.
+ - El catálogo admite tres opciones. Si la web publica más, el grupo no se
+   divide: se unen opciones sin perder ningún valor ni variante.
+   Ejemplo: "Gypsy Only" y "12V" pasan a "Gypsy Only - 12V".
+ - Si falta el código de barras, el campo queda vacío. Se investigará en otro
+   proceso.
+ - Si la IA propone separar un grupo, hace falta la aprobación de una persona.
+
+Las instrucciones están en "reglas/variantes.json" (versión 1.11). Las más
+importantes también están protegidas en el código.
+
+
+------------------------------------------------------------------------------
+7. QUÉ HACE EL SCRIPT Y QUÉ HACE LA IA
+------------------------------------------------------------------------------
+
+EL SCRIPT (sin IA)
+ - Lee el archivo y navega por la web oficial.
+ - Extrae y comprueba las variantes.
+ - Crea los grupos y asigna los SKU y las acciones.
+ - Genera y verifica las hojas.
+
+LA IA (solo como apoyo)
+ - Propone nombres más claros para las opciones.
+   Ejemplo: "Variant" pasa a "Buttons" cuando los valores son 3 y 5 botones.
+ - Elige el título más adecuado: conserva el actual o usa el oficial.
+ - Opina si unas variantes sin opciones publicadas forman un mismo grupo.
+ - Elige qué opciones unir cuando hay más de tres.
+ - Entiende peticiones escritas con palabras normales en el portal.
+ - Ayuda a identificar el sitio oficial al preparar una marca nueva.
+
+La IA propone y el script decide si la respuesta es válida. Trabaja en segundo
+plano, con un máximo de 6 consultas por corrida, y no detiene la
+investigación. La navegación y la opción 1 no consumen cuota de IA.
+
+
+------------------------------------------------------------------------------
+8. CON QUÉ ESTÁ CONSTRUIDO
+------------------------------------------------------------------------------
+
+PROGRAMAS
+ - Python 3.12       Lenguaje principal.
+ - Node.js 18 o más  Solo inicia el portal con un comando corto.
+ - Codex CLI         Conecta con la IA usando la sesión de ChatGPT del
+                     usuario, sin claves de API.
+ - Chromium          Navegador con el que se abren las páginas.
+ - Git               Guarda el historial de cambios del código.
+
+LIBRERÍAS DE PYTHON
+ - playwright 1.66.0       Controla el navegador.
+ - beautifulsoup4 4.14.3   Lee el contenido de las páginas.
+ - pandas 3.0.1            Maneja las tablas de productos.
+ - openpyxl 3.1.5          Lee y escribe archivos de Excel.
+ - ruff 0.17.7             Revisa la calidad del código. Solo para desarrollo.
+
+INCLUIDO EN PYTHON
+ - sqlite3      Guarda la caché de páginas y la cola de tareas de la IA.
+ - json         Guarda el avance, las decisiones y la evidencia.
+ - unittest     Ejecuta las pruebas automáticas.
+
+No necesita servidor ni base de datos externa. Las librerías de Python se
+instalan desde "requirements.txt".
+
+
+------------------------------------------------------------------------------
+9. CÓMO ESTÁ ORGANIZADO EL CÓDIGO
+------------------------------------------------------------------------------
+
+El código está en "variants_research" y tiene tres partes:
+
+ portal      Lo que ve la persona: pantallas, opciones y comandos.
+ exports     El trabajo con el catálogo: grupos, SKU, acciones, revisión y
+             hojas.
+ research    La investigación: navegador, lectura de páginas y pausas.
+
+Además hay módulos comunes para las reglas, la conexión con la IA, las rutas,
+la medición de tiempos y el diseño de la terminal. Son unas 7.000 líneas.
+
+OTRAS CARPETAS
+ reglas      Instrucciones de negocio.
+ tests       Pruebas automáticas.
+ docs        Roadmap, registro de pruebas y este reporte.
+ demo        Sitio y productos ficticios para probar sin internet.
+ scripts     Arranque del portal.
+ files       Archivos del catálogo que se van a investigar.
+ runs        Resultados, evidencia, caché y mediciones.
+
+
+------------------------------------------------------------------------------
+10. FUNCIONES PRINCIPALES
+------------------------------------------------------------------------------
+
+INVESTIGACIÓN
+ research/browser.py     Browser            Abre las páginas autorizadas.
+ research/pacing.py      paced              Aplica la pausa entre páginas.
+ research/trial.py       trial              Investiga un producto completo.
+ research/trial.py       configurable       Lee las opciones de la ficha.
+ research/local.py       LocalReviewer      Confirma sin IA lo demostrado.
+
+CATÁLOGO
+ exports/tables.py       read_table         Lee CSV y Excel como texto.
+ exports/inventory.py    inventory          Reconoce productos y grupos.
+ exports/workflow.py     workflow           Coordina el proceso de un producto.
+ exports/batch.py        run_batch          Recorre todos los pendientes.
+ exports/batch.py        remaining_time     Calcula el tiempo que falta.
+ exports/actions.py      plan_actions       Decide la acción de cada fila.
+ exports/actions.py      validate_plan      Impide perder o duplicar datos.
+ exports/skus.py         VariantSKUs        Asigna los SKU consecutivos.
+ exports/proposal.py     reconcile          Reconstruye toda la propuesta.
+ exports/delivery.py     prepare_deliveries Separa lo completo de lo dudoso.
+ exports/sheets.py       stage, publish     Crea y publica las hojas.
+ exports/summary.py      summary_lines      Redacta el resumen final.
+
+APOYO DE LA IA
+ codex.py                Codex              Envía la consulta a la IA.
+ exports/assistance.py   enqueue, worker    Organiza las tareas en cola.
+ exports/options.py      clarify            Aclara nombres de opciones.
+ exports/titles.py       review             Revisa títulos.
+ exports/grouping.py     review_groups      Revisa grupos dudosos.
+ exports/combine.py      review, merged     Une opciones y comprueba la unión.
+
+CONTROL
+ policy.py               load_rules         Carga las reglas.
+ review.py               validate           Comprueba la evidencia.
+ exports/audit.py        decide             Guarda aprobaciones y rechazos.
+ telemetry.py            Run                Mide tiempo, páginas y consultas.
+ portal/app.py           Portal             Muestra y ejecuta las opciones.
+
+
+------------------------------------------------------------------------------
+11. DÓNDE GUARDA LA INFORMACIÓN
+------------------------------------------------------------------------------
+
+Dentro de la carpeta "runs":
+
+ exports      Hojas de cada archivo y sus datos internos.
+ evidence     Lo encontrado en la web para cada producto.
+ cache        Páginas ya visitadas, para no pedirlas otra vez.
+ state        Estado del portal y tareas de la IA.
+ telemetry    Duración, páginas y consultas de cada corrida.
+ archive      Propuestas antiguas. El programa no las usa.
+
+Si cambian las reglas, se crea una carpeta nueva que hereda el avance y la
+anterior se aparta en "archive", sin borrarla. Solo se repite lo que las reglas
+anteriores no podían resolver.
+
+
+------------------------------------------------------------------------------
+12. SEGURIDAD Y PRIVACIDAD
+------------------------------------------------------------------------------
+
+ - El archivo original no se modifica. Se guarda una copia exacta.
+ - Los archivos del catálogo y los resultados no se suben a Git.
+ - A la IA se envía solo lo necesario para cada consulta: títulos,
+   identificador del grupo, referencias, opciones y textos de la ficha. No
+   recibe el catálogo completo.
+ - Si se escribe una petición con palabras normales en el portal, la IA recibe
+   ese mensaje, los últimos de la conversación, los nombres de los archivos y
+   las marcas, y un resumen del avance.
+ - La IA funciona en modo de solo lectura y no puede cambiar archivos.
+ - El programa solo visita las páginas autorizadas del sitio oficial.
+ - Si la web falla, espera cada vez más: 30, 120 y 300 segundos.
+ - Si la web bloquea el acceso, el programa se detiene y respeta al menos un
+   día de espera. No intenta saltarse el bloqueo.
+
+
+------------------------------------------------------------------------------
+13. CÓMO SE COMPRUEBA QUE FUNCIONA
+------------------------------------------------------------------------------
+
+Hay 262 pruebas automáticas. Usan datos ficticios y no consumen IA. Comprueban,
+entre otras cosas, que:
+
+ - No se pierdan filas ni se dupliquen SKU o referencias.
+ - El CSV y el Excel tengan los mismos valores.
+ - Una respuesta incorrecta de la IA sea rechazada.
+ - El avance se conserve después de una interrupción.
+ - Las pausas y los bloqueos del sitio se respeten.
+
+Las hojas reales de esta versión se compararon además con la evidencia
+guardada: 338 de 338 variantes creadas o corregidas en resultados_completos
+coinciden y tienen enlace.
+
+
+------------------------------------------------------------------------------
+14. RESULTADOS HASTA HOY
+------------------------------------------------------------------------------
+
+Catálogo de Lewmar: 300 productos.
+
+ Con variantes demostradas              121
+ Sin variantes publicadas                99
+ No encontrados en la web                44
+ Por volver a intentar                   34
+ Por decidir                              2
+
+La última corrida recorrió 170 productos en 70 minutos: visitó 373 páginas, no
+tuvo bloqueos y terminó con 2 productos sin respuesta de la web. La IA hizo 6
+consultas, cerca de un minuto en total.
+
+La propuesta incluye 211 variantes que no estaban en el catálogo.
+
+
+------------------------------------------------------------------------------
+15. QUÉ FALTA
+------------------------------------------------------------------------------
+
+ 1. Resolver los 34 productos que las reglas nuevas volvieron a abrir.
+ 2. Probar con la IA real la unión de opciones. Hasta ahora se probó con
+    familias reales y respuestas simuladas.
+ 3. Aprobar los cambios de la IA y decidir los 2 casos pendientes.
+ 4. Revisar una muestra final de resultados_completos.
+ 5. Probar una instalación limpia, terminar la guía y preparar el respaldo.
+ 6. Aprobar la versión estable.
+
+LÍMITES ACTUALES
+ - Se ha usado a fondo con una sola marca. Otra marca puede presentar sus
+   productos de otra forma y necesitar ajustes.
+ - Depende de lo que publique la web oficial. Si un dato no está allí, no lo
+   completa.
+ - No importa los archivos en el PIM. Ese paso lo hace una persona.
+
+
+------------------------------------------------------------------------------
+16. GLOSARIO
+------------------------------------------------------------------------------
+
+ PIM          Sistema donde se administra el catálogo de productos.
+ Export       Archivo de productos descargado del PIM.
+ Single       Producto suelto, sin variantes.
+ Parent       Producto principal que reúne varias variantes.
+ Variante     Versión de un producto: otra talla, color o medida.
+ Opción       Lo que cambia entre variantes, como Color o Size.
+ Valor        Cada alternativa de una opción, como Black o 12V.
+ SKU          Código interno de cada producto o variante.
+ Referencia   Número de parte que usa el fabricante.
+ Evidencia    Datos y enlace oficial que respaldan un resultado.
+ Caché        Copia local de una página ya visitada.
+ Cuota        Uso disponible de la IA en la suscripción.

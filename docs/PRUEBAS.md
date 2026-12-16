@@ -1,5 +1,39 @@
 # Registro de pruebas de Apollo
 
+## Tres opciones, SKU de destino y carpeta limpia · 0.2.26
+
+La corrida real recorrió 170 productos en 70 min 24 s: 373 páginas, ningún bloqueo y 2 fallos de acceso. La IA hizo 6 consultas en segundo plano, unos 57 segundos en total.
+
+Tras instalar la versión se trasladó el avance de los 300 productos. Las tres hojas coinciden en CSV y Excel: 717, 575 y 103 filas. De las 338 altas o correcciones de variantes en `resultados_completos`, todas coinciden con la evidencia guardada y tienen enlace. Las 72 variantes trasladadas toman el SKU de su parent de destino. No hay SKU repetidos, referencias perdidas ni códigos de barras cambiados, y el archivo original está intacto.
+
+La unión de opciones se ensayó con las familias reales Low Profile Hatch (28 variantes) y V1 / V2 / V3 Series Kit (31), con respuestas simuladas de la IA. Falta comprobarla con respuestas reales. Al cambiar las reglas, la carpeta sustituida se aparta sola en `runs/archive/exports/`. Suite completa: 262 pruebas aprobadas y Ruff sin incidencias.
+
+## Portal rediseñado y lote de 20 · 0.2.25
+
+Todas las pantallas usan el mismo marco y se comprobaron con una copia de los datos reales. La línea de progreso se probó en una terminal de Windows sin dejar restos. El lote real de 20 productos terminó en 13 min 21 s: 71 páginas con 10 segundos de pausa, 1,3 segundos de media por página y ningún error nuevo de acceso. Suite completa: 245 pruebas aprobadas y Ruff sin incidencias.
+
+## Entregas sin aprobación individual · 0.2.24
+
+Por decisión del responsable, el inicio vuelve a tener dos opciones y los grupos que la IA confirma sin cambios pasan solos a `resultados_completos.csv`. Una separación propuesta por la IA sigue en `requieren_revision.csv` hasta decidirla escribiendo `revisar`. En una copia de los datos reales, GRP Tube pasó a completos: 264 filas completas y 25 de revisión, sin red ni IA. Suite completa: 236 pruebas aprobadas y Ruff sin incidencias.
+
+## Navegador real y pausa de 10 segundos · 0.2.23
+
+En la corrida del 15 de diciembre las páginas pasaron de tardar unos 2 segundos a entre 10 y 21 tras unas 35 visitas, y después llegaron los fallos: 3 esperas agotadas y 1 error del servidor. No hubo respuestas 403 ni 429 ni desafíos. Es compatible con un sitio saturado o que limita el ritmo; los datos no permiten distinguirlo.
+
+Se comprobó con un servidor local que Chromium se abría, pero la petición salía de un cliente auxiliar de Playwright (`route.fetch`), con cabeceras distintas a las del navegador. Ahora la hace Chromium, y se mantienen los límites: solo el documento autorizado y ninguna redirección seguida sin validar. No se oculta que es un navegador automatizado ni se evaden bloqueos.
+
+Comprobación real con dos visitas a páginas que habían fallado: `stern-thruster-kit` respondió 200 en 5,4 segundos y la búsqueda de 66000720 respondió su redirección en 0,7 segundos. Dos visitas no acreditan una ejecución larga. Suite completa: 235 pruebas aprobadas y Ruff sin incidencias.
+
+## Validación y correcciones del lote · 0.2.22
+
+La corrida completa con IA del 15 de diciembre procesó 23 productos en 8 min 26 s y se detuvo tras tres fallos temporales seguidos del sitio oficial. Estado: 71 productos con variantes demostradas, 17 con ficha sin opciones, 8 no encontrados, 9 por revisar y 195 sin investigar. De los 9, 7 son fallos de acceso y 2 pertenecen a Low Profile Hatch, cuya familia oficial tiene 4 opciones. Ninguno está aprobado.
+
+Se contrastó la propuesta con el origen y la evidencia guardada: ninguna referencia perdida, ningún SKU activo duplicado, ningún código de barras modificado y 166 variantes con opciones idénticas a su evidencia. Esto no sustituye la auditoría del responsable contra la web.
+
+Fallos encontrados y corregidos, cada uno con su prueba: revisión sin acceso directo, fallos de acceso que el lote no reintentaba, límite de consultas que se reiniciaba con cada proceso, una consulta por familia en vez de agruparlas, respuestas de nombres anteriores a la huella que se ignoraban (`Ampere` en lugar de `Amperage`), títulos revisados que caducaban al aclarar una opción, resultados que se perdían si fallaba una revalidación, tareas de IA abandonadas y productos investigados sin conclusión que figuraban como no investigados.
+
+Ensayo en una copia de los datos reales, sin red ni IA y con respuestas simuladas: recorrió los pendientes, reintentó los 7 fallos al final y conservó todas las referencias. No acredita el comportamiento del sitio real. Suite completa: 227 pruebas aprobadas y Ruff sin incidencias.
+
 ## Recuperación de acceso y selección de siguiente producto · 0.2.20
 
 Se reprodujo el atasco en 589110: los fallos se guardaban en pendientes_ia, pero la opción 2 solo excluía progreso, de modo que volvía al mismo producto. Además, temporary se cacheaba durante 24 horas. Se unificó la exclusión de intentos, se añadió una acción separada de revalidación con refresh y se redujo a un minuto la caché temporal, manteniendo las protecciones de bloqueos/challenges. Los HTTP 5xx se consideran temporales. Los fallos de acceso quedan para revisión, incluidos los intentos heredados guardados sin progreso, y no cuentan como productos no encontrados.

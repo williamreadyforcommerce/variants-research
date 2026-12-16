@@ -1,4 +1,6 @@
-"""Navegación con Playwright. El plan de fuentes lo construye Python."""
+"""Navegación con Chromium mediante Playwright. El plan de fuentes lo construye Python."""
+import base64
+
 from playwright.sync_api import Error, sync_playwright
 
 from ..paths import DEMO
@@ -6,6 +8,9 @@ from ..telemetry import count, event
 from .demo import DEMO_SITE, FIXTURES
 from .pacing import MIN_GAP, paced
 from .sources import allowed, extract, listing_url, public_url
+
+# Un sitio lento se espera: abandonar la página obliga a pedirla otra vez.
+TIMEOUT = 45000
 
 
 class Browser:
@@ -19,7 +24,7 @@ class Browser:
         self.retries = max(0, min(2, retries))
         self.parser = parser
         self.calls = 0
-        self.browser = None
+        self.browser = self.context = None
 
     def register_search(self, source):
         if source.stage != "search" or source.kind != "official" or source.url not in self.urls:
@@ -39,25 +44,39 @@ class Browser:
             self.browser.close()
             self.pw.stop()
 
-    def _route(self, route, target):
+    def _serve_fixture(self, route, target):
         request = route.request
         if (request.url != target or request.method != "GET"
                 or request.resource_type != "document" or request.frame.parent_frame is not None):
             return route.abort()
-        if self.fixtures is not None:
-            if target not in self.fixtures:
-                return route.abort()
-            return route.fulfill(path=DEMO / self.fixtures[target], content_type="text/html; charset=utf-8")
-        if self.site and self.site.get("automatic"):
-            if not public_url(target):
-                return route.abort()
-        # La navegación no puede salir del destino autorizado por una redirección.
-        response = route.fetch(max_redirects=0, timeout=15000)
-        if 300 <= response.status < 400:
-            self.redirect = {"status": "redirect", "http": response.status,
-                             "location": response.headers.get("location", "")}
-            return route.fulfill(status=200, content_type="text/html", body="<html></html>")
-        return route.fulfill(response=response)
+        if target not in self.fixtures:
+            return route.abort()
+        return route.fulfill(path=DEMO / self.fixtures[target], content_type="text/html; charset=utf-8")
+
+    def _guard(self, page, target):
+        """Chromium hace la petición; aquí solo se autoriza el documento pedido y se frenan las redirecciones."""
+        session = self.context.new_cdp_session(page)
+        frame = session.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+        permitted = not (self.site and self.site.get("automatic")) or public_url(target)
+
+        def paused(event):
+            request, key = event["request"], {"requestId": event["requestId"]}
+            status = event.get("responseStatusCode")
+            if status is not None and 300 <= status < 400:
+                headers = {item["name"].lower(): item["value"] for item in event.get("responseHeaders", [])}
+                self.redirect = {"status": "redirect", "http": status, "location": headers.get("location", "")}
+                session.send("Fetch.fulfillRequest", {
+                    **key, "responseCode": 200, "responseHeaders": [{"name": "Content-Type", "value": "text/html"}],
+                    "body": base64.b64encode(b"<html></html>").decode()})
+            elif (permitted and request["url"] == target and request["method"] == "GET"
+                  and event["resourceType"] == "Document" and event["frameId"] == frame):
+                session.send("Fetch.continueRequest", key)
+            else:
+                session.send("Fetch.failRequest", {**key, "errorReason": "BlockedByClient"})
+
+        session.on("Fetch.requestPaused", paused)
+        session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": stage}
+                                                   for stage in ("Request", "Response")]})
 
     def _visit(self, url):
         self.redirect = None
@@ -68,12 +87,16 @@ class Browser:
             except Error as error:
                 self.pw.stop()
                 raise RuntimeError("Instale el navegador con python -m playwright install chromium.") from error
-        context = self.browser.new_context(service_workers="block", accept_downloads=False,
-                                           java_script_enabled=False)
+            # Una sola sesión por producto, como un visitante que pasa de una página a otra.
+            self.context = self.browser.new_context(service_workers="block", accept_downloads=False,
+                                                    java_script_enabled=False)
+        page = self.context.new_page()
         try:
-            context.route("**/*", lambda route: self._route(route, url))
-            page = context.new_page()
-            page.set_default_timeout(18000)
+            if self.fixtures is not None:
+                page.route("**/*", lambda route: self._serve_fixture(route, url))
+            else:
+                self._guard(page, url)
+            page.set_default_timeout(TIMEOUT)
             response = page.goto(url, wait_until="domcontentloaded")
             if self.redirect:
                 return self.redirect
@@ -105,7 +128,7 @@ class Browser:
                 return {"status": "ok", "links": list(found), "http": status}
             return {**self.parser(page), "http": status}
         finally:
-            context.close()
+            page.close()
 
     def _attempt(self, url):
         self.calls += 1
@@ -116,8 +139,11 @@ class Browser:
                 count("blocks")
             if result.get("http") == 429:
                 count("rate_limits")
+            if result.get("http", 0) >= 500:
+                count("server_errors")
             return result
         except Error:
+            count("page_timeouts")
             return {"status": "temporary"}
 
     def read(self, url):

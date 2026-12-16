@@ -7,7 +7,7 @@ from tests import test_mixed_pilot, test_outcomes
 from tests.fixtures import parent, single
 from variants_research.codex import CodexUnavailable
 from variants_research.exports.audit import clarify_export, decide, review_case
-from variants_research.exports.summary import summary_lines
+from variants_research.exports.summary import detail_lines, summary_lines
 from variants_research.exports.workflow import workflow
 from variants_research.portal.shortcuts import describe, shortcuts
 from variants_research.portal.state import snapshot
@@ -44,7 +44,7 @@ class GroupingTests(unittest.TestCase):
         row = self.lines(result, "p")[0]
         self.assertEqual((row["Status"], row["Action"]), ("needs_review", ""))
         self.assertIn("la IA", row["Status Detail"])
-        self.assertIn("si 1 producto está bien agrupado", "\n".join(summary_lines(result)))
+        self.assertIn("puede aclarar 1 caso", "\n".join(summary_lines(result)))
         option = {o.key: o for o in shortcuts(*snapshot(self.root))}["2"]
         self.assertEqual(option.actions[0]["kind"], "run_export_batch")
         self.assertIn("IA asistente", describe(option))
@@ -66,7 +66,7 @@ class GroupingTests(unittest.TestCase):
         rows = self.lines(result, "p")
         self.assertEqual({(r["Action"], r["Status"]) for r in rows}, {("No Change", "researched")})
         self.assertIn("Motivo de prueba", rows[0]["Status Detail"])
-        self.assertIn("AGRUPACIÓN REVISADA POR LA IA", "\n".join(summary_lines(result)))
+        self.assertIn("GRUPOS REVISADOS POR LA IA", "\n".join(detail_lines(result)))
         case = review_case(self.path, self.runs, slug="p")
         self.assertTrue(case["can_validate"])
         decide(self.path, self.runs, slug="p", decision="validated", fingerprint=case["fingerprint"])
@@ -75,7 +75,7 @@ class GroupingTests(unittest.TestCase):
     def test_reviewed_group_is_shown_even_if_the_last_run_was_another(self):
         self.sample()
         workflow(self.path, self.runs, slug="g0")
-        self.assertIn("AGRUPACIÓN REVISADA POR LA IA", "\n".join(summary_lines(self.review())))
+        self.assertIn("GRUPOS REVISADOS POR LA IA", "\n".join(detail_lines(self.review())))
 
     def test_wrong_variant_becomes_a_single_and_keeps_its_data(self):
         self.sample()

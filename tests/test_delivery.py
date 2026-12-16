@@ -19,7 +19,7 @@ class DeliveryTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
 
-    def deliver(self, case_status="researched", *, outcome="", complete=True, blocked=(), missing_url=False):
+    def deliver(self, case_status="researched", *, outcome="", complete=True, blocked=(), missing_url=False, unchanged=False):
         source = parent()
         source.append(single("pending", "999", "APL999999"))
         frame = pd.DataFrame(source)
@@ -28,10 +28,14 @@ class DeliveryTests(unittest.TestCase):
                  "Information source": "" if missing_url else "https://official.invalid/product"}
                 for i, row in enumerate(source)]
         # Una fila original Delete y su alta de destino pertenecen al mismo caso.
-        rows[1]["Action"] = "Delete"
-        rows.append({**rows[1], "Action": "New Product"})
         lineage = [{"source_index": i, "role": "original"} for i in range(4)]
-        lineage.append({"source_index": None, "copied_from_index": 1, "role": "new_child"})
+        if unchanged:
+            for row in rows[:3]:
+                row["Action"] = "No Change"
+        else:
+            rows[1]["Action"] = "Delete"
+            rows.append({**rows[1], "Action": "New Product"})
+            lineage.append({"source_index": None, "copied_from_index": 1, "role": "new_child"})
         cases = {"family": {"slugs": ["family"], "Status": case_status, "can_validate": complete,
                             "outcome": outcome},
                  "pending": {"slugs": ["pending"], "Status": "pending", "can_validate": False,
@@ -60,9 +64,14 @@ class DeliveryTests(unittest.TestCase):
                 _, complete, review = self.deliver(**options)
                 self.assertEqual((len(complete), len(review)), (0, 4))
 
-    def test_ai_grouping_requires_explicit_approval(self):
+    def test_group_confirmed_by_the_ai_is_complete_without_approval(self):
+        _, complete, review = self.deliver(outcome="grouping_reviewed", unchanged=True)
+        self.assertEqual((len(complete), len(review)), (3, 0))
+
+    def test_split_proposed_by_the_ai_requires_a_decision(self):
         _, complete, review = self.deliver(outcome="grouping_reviewed")
         self.assertEqual((len(complete), len(review)), (0, 4))
+        self.assertIn("revisar", review.iloc[0]["Status Detail"])
         _, complete, review = self.deliver(case_status="validated", outcome="grouping_reviewed")
         self.assertEqual((len(complete), len(review)), (4, 0))
 

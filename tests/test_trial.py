@@ -98,7 +98,7 @@ class TrialTests(unittest.TestCase):
             visit = Mock(side_effect=[dict(status="ok"), dict(status="blocked", retry_after="90000")])
             for _ in range(2):
                 paced(HOST, 1, visit, Path(temp))
-            clock.sleep.assert_called_with(6)
+            clock.sleep.assert_called_with(10)
             self.assertEqual(paced(HOST, 6, visit, Path(temp))["until"], 90100)
             self.assertEqual(visit.call_count, 2)
 
@@ -143,4 +143,7 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(validate(context, reply)[0], "review")
         cfg["index"]["2"]["5"] = "a"
         with self.assertRaises(ValueError):
+            extract()
+        cfg["attributes"] = {str(i): dict(label=name) for i, name in enumerate("ABCDEFGHI")}
+        with self.assertRaisesRegex(ValueError, "9 opciones"):
             extract()

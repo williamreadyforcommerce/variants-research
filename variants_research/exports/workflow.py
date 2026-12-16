@@ -8,21 +8,24 @@ from pathlib import Path
 
 from ..catalog import digest
 from ..codex import CodexUnavailable
-from ..paths import evidence_dir, export_dir
+from ..paths import DATA, evidence_dir, export_dir
 from ..policy import load_rules, normalize
 from ..research.local import LocalReviewer, NeedsAI
 from ..research.trial import trial
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
-from .assistance import enqueue
+from .assistance import adopt, enqueue
 from .evidence import evidence_reports
 from .inventory import MAX_REFERENCES, child_indexes, inventory, select_slug
-from .outcomes import AWAITING
+from .outcomes import AWAITING, REOPENED, access_failed, unfinished
 from .proposal import reconcile, save_metrics
 from .status import REVIEWED, initial_status, mark_researching
 from .tables import field_roles, read_table
 
 VERSION = "mixed-export-actions-5"
+# El estado va al final: si la copia se interrumpe, la siguiente apertura la repite.
+INHERITED = ("progreso.json", AWAITING, "opciones.json", "agrupacion.json", "titulos.json", "combinaciones.json",
+             "reviews.json", "plan.json", "status.json")
 
 logger = logging.getLogger(__name__)
 
@@ -43,16 +46,66 @@ def inspect_local(path, root, mapping=None):
                 source_modified_at=datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(),
                 rules=rules, field_roles=roles, snapshot=str(folder / "fuente.json"),
                 status_counts={"pending": info["products"]})
-    ledger = read_json(folder / "status.json", {})
+    ledger = read_json((folder if (folder / "status.json").exists() else _previous(folder, info) or folder)
+                       / "status.json", {})
     if ledger.get("authority") == "script" and ledger.get("source_sha256") == fingerprint:
         info["status_counts"] = dict(Counter(p["Status"] for p in ledger["products"].values()))
     return frame, info, folder
+
+
+def _previous(folder, info):
+    """Última propuesta del mismo archivo hecha con otras reglas o con la carpeta sin separar."""
+    found = []
+    exports = folder.parent.parent
+    for path in (*exports.glob("export-*/status.json"), *exports.glob(f"export-*/{DATA}/status.json")):
+        inventory = read_json(path.parent / "inventario.json", {})
+        if path.parent != folder and all(inventory.get(key) == info[key] for key in ("sha256", "version", "field_roles")):
+            found.append((path.stat().st_mtime, path.parent))
+    return max(found)[1] if found else None
+
+
+def _inherit(folder, info):
+    """Unas reglas nuevas conservan el avance; solo se repite lo que las anteriores no podían resolver."""
+    previous = _previous(folder, info)
+    if previous is None:
+        return
+    adopt(folder.parents[2], previous, folder)
+    reopened = set()
+    for name in INHERITED:
+        data = read_json(previous / name, None)
+        if data is None:
+            continue
+        if name in ("progreso.json", AWAITING):
+            retired = {key for key, attempt in data.items()
+                       if any(reason in attempt.get("reason", "") for reason in REOPENED)}
+            reopened |= {data[key]["slug"] for key in retired}
+            data = {key: attempt for key, attempt in data.items() if key not in retired}
+        if name == "status.json":
+            for slug in reopened:
+                data["products"][slug] = {"Status": "pending", "reason": "Las reglas nuevas permiten volver a intentarlo"}
+            data["counts"] = dict(Counter(product["Status"] for product in data["products"].values()))
+        atomic_json(folder / name, data)
+    _archive(previous.parent if previous.name == DATA else previous, folder.parents[2])
+
+
+def _archive(previous, root):
+    """Aparta la propuesta sustituida, sin borrarla. Si está en uso, se queda donde estaba."""
+    target = root / "archive" / "exports" / previous.name
+    if target.exists():
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        previous.rename(target)
+    except OSError:
+        logger.warning("La carpeta anterior %s está en uso; puedes moverla a archive más tarde.", previous.name)
 
 
 def prepare(path, root, mapping=None):
     """Crea o recupera la carpeta del alcance con una copia exacta del origen."""
     frame, info, folder = inspect_local(path, root, mapping)
     path = Path(path)
+    if not (folder / "status.json").exists():
+        _inherit(folder, info)
     folder.mkdir(parents=True, exist_ok=True)
     original = folder / ("original" + path.suffix.lower())
     if not original.exists():
@@ -103,12 +156,17 @@ def _researchable_group(info, slug):
 def _keep_pending(folder, journal, key, previous, slug, reason):
     """No fue un intento: la referencia sigue pendiente y se consultará al reanudar."""
     journal.pop(key)
+    access_error = access_failed({"reason": str(reason)})
     # Una respuesta nueva del sitio sustituye a la anterior; un fallo de acceso la conserva.
-    if previous and not getattr(reason, "outcome", ""):
+    if previous and not unfinished(previous) and not getattr(reason, "outcome", ""):
         journal[key] = previous
-    access_error = "Visita detenida en " in str(reason)
+    answered = key in journal or read_json(folder / AWAITING, {}).get(key, {}).get("outcome")
+    if access_error and answered:
+        atomic_json(folder / "progreso.json", journal)
+        return
     if access_error:
-        journal[key] = {"slug": slug, "status": "access_error", "reason": str(reason), "outcome": ""}
+        journal[key] = {"slug": slug, "status": "access_error", "reason": str(reason), "outcome": "",
+                        "attempted_at": datetime.now(UTC).isoformat()}
     atomic_json(folder / "progreso.json", journal)
     mark_researching(folder, slug, status="needs_review" if access_error else "pending",
                      reason=f"Sin demostrar todavía: {reason}")

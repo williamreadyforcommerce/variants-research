@@ -13,15 +13,17 @@ from pathlib import Path
 
 from ..catalog import digest
 from ..codex import Codex, CodexUnavailable
+from ..paths import sheets_dir
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count, event
-from . import grouping, options, titles
+from . import combine, grouping, options, titles
 
-MAX_CALLS = 6
+MAX_CALLS = 6  # por corrida; solo se renueva al iniciar otra o reanudar de forma explícita
+GROUP = 20  # revisiones que justifican una consulta antes de terminar la corrida
 LEASE = 900
 FILES = ("status.json", "progreso.json", "pendientes_ia.json", "opciones.json", "agrupacion.json",
-         "titulos.json", "catalogo_propuesto.csv")
-RESULT_FILES = {"groups": "agrupacion.json", "options": "opciones.json", "titles": "titulos.json"}
+         "titulos.json", "combinaciones.json")
+RESULT_FILES = {"merges": combine.FILE, "groups": "agrupacion.json", "options": "opciones.json", "titles": "titulos.json"}
 
 
 def connect(root):
@@ -29,8 +31,11 @@ def connect(root):
     folder.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(folder / "queue.sqlite3", timeout=2)
     db.execute("CREATE TABLE IF NOT EXISTS jobs(id PRIMARY KEY, folder, state, tasks, error DEFAULT '')")
-    db.execute("CREATE TABLE IF NOT EXISTS worker(id PRIMARY KEY, token, until REAL, paused INTEGER)")
-    db.execute("INSERT OR IGNORE INTO worker VALUES(1,'',0,0)")
+    db.execute("CREATE TABLE IF NOT EXISTS worker(id PRIMARY KEY, token, until REAL, paused INTEGER, "
+               "calls INTEGER DEFAULT 0)")
+    if "calls" not in {column[1] for column in db.execute("PRAGMA table_info(worker)")}:
+        db.execute("ALTER TABLE worker ADD COLUMN calls INTEGER DEFAULT 0")
+    db.execute("INSERT OR IGNORE INTO worker VALUES(1,'',0,0,0)")
     db.commit()
     return db
 
@@ -39,9 +44,11 @@ def tasks(frame, info, folder, reports):
     asked = grouping.questions(frame.to_dict("records"), info, folder, reports)
     products = read_json(folder / "status.json", {}).get("products", {})
     groups = grouping.pending_groups(asked, folder, products)
-    collected = {"groups": {slug: asked[slug] for slug in groups},
-                 "options": options.pending_names(info, folder, reports, products),
-                 "titles": titles.questions(info, folder, reports)}
+    combined = combine.apply(reports, folder)
+    collected = {"merges": combine.pending(folder, reports, info),
+                 "groups": {slug: asked[slug] for slug in groups},
+                 "options": options.pending_names(info, folder, combined, products),
+                 "titles": titles.questions(info, folder, combined)}
     return [{"kind": kind, "key": key, "facts": digest(data), "scope": str(folder.resolve())}
             for kind, values in collected.items() for key, data in values.items()]
 
@@ -51,6 +58,9 @@ def _snapshot(frame, info, folder, reports, destination):
     for name in FILES:
         if (folder / name).exists():
             shutil.copyfile(folder / name, destination / name)
+    catalog = sheets_dir(folder) / "catalogo_propuesto.csv"
+    if catalog.exists():
+        shutil.copyfile(catalog, destination / catalog.name)
     paths = {}
 
     def proof(path):
@@ -72,25 +82,25 @@ def _snapshot(frame, info, folder, reports, destination):
     atomic_json(destination / "snapshot.json", {"records": frame.to_dict("records"), "info": info, "reports": copied})
 
 
-def enqueue(frame, info, folder, reports, root, *, resume=False, launch=True):
+def enqueue(frame, info, folder, reports, root, *, resume=False, launch=True, minimum=1):
+    """Con `minimum`, las revisiones sueltas esperan a formar un grupo."""
     try:
-        return _enqueue(frame, info, folder, reports, root, resume=resume, launch=launch)
+        return _enqueue(frame, info, folder, reports, root, resume=resume, launch=launch, minimum=minimum)
     except (OSError, sqlite3.Error, ValueError) as error:
         return {"state": "unavailable", "reason": str(error)[:300]}
 
 
-def _enqueue(frame, info, folder, reports, root, *, resume=False, launch=True):
+def _enqueue(frame, info, folder, reports, root, *, resume, launch, minimum):
     """Agrupa tareas nuevas sin esperar al modelo ni repetir las que ya están en curso."""
     current = tasks(frame, info, folder, reports)
     with closing(connect(root)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if resume:
-            db.execute("UPDATE worker SET paused=0 WHERE id=1")
-            db.execute("UPDATE jobs SET state='queued' WHERE state='blocked'")
+            _renew(db)
         known = {digest(task) for row in db.execute("SELECT tasks FROM jobs WHERE state IN ('queued','running','done','blocked')")
                  for task in json.loads(row[0])}
         fresh = [task for task in current if digest(task) not in known]
-        if fresh:
+        if fresh and len(fresh) >= minimum:
             job_id = uuid.uuid4().hex
             destination = Path(root).resolve() / "state" / "assistance" / "jobs" / job_id
             _snapshot(frame, info, folder, reports, destination)
@@ -102,15 +112,21 @@ def _enqueue(frame, info, folder, reports, root, *, resume=False, launch=True):
     return summary(root)
 
 
+def _renew(db):
+    db.execute("UPDATE worker SET paused=0,calls=0 WHERE id=1")
+    db.execute("UPDATE jobs SET state='queued' WHERE state='blocked'")
+
+
 def kick(root):
-    """Una sola instancia, seis consultas como máximo por turno; navegación independiente."""
+    """Una sola instancia; recupera los trabajos que dejó a medias un proceso que ya no existe."""
     if os.environ.get("VARIANTS_ASSISTANCE_AUTOSTART") == "0":
         return
     token = uuid.uuid4().hex
     with closing(connect(root)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         _, until, paused = db.execute("SELECT token,until,paused FROM worker WHERE id=1").fetchone()
-        if paused or until > time.time() or not db.execute("SELECT 1 FROM jobs WHERE state='queued'").fetchone():
+        if paused or until > time.time() or not db.execute(
+                "SELECT 1 FROM jobs WHERE state IN ('queued','running')").fetchone():
             return
         db.execute("UPDATE jobs SET state='queued' WHERE state='running'")
         db.execute("UPDATE worker SET token=?,until=? WHERE id=1", (token, time.time() + LEASE))
@@ -132,20 +148,24 @@ def kick(root):
 def summary(root):
     with closing(connect(root)) as db:
         counts = dict(db.execute("SELECT state,count(*) FROM jobs GROUP BY state"))
-        paused = bool(db.execute("SELECT paused FROM worker WHERE id=1").fetchone()[0])
-    return {"jobs": counts, "paused": paused, "max_calls_per_turn": MAX_CALLS,
+        paused, calls = db.execute("SELECT paused,calls FROM worker WHERE id=1").fetchone()
+    return {"jobs": counts, "paused": bool(paused), "calls": calls, "max_calls_per_run": MAX_CALLS,
             "tokens": None, "remaining_quota": None}
 
 
 class Budget:
-    def __init__(self, engine=None):
-        self.engine, self.calls, self.kind = engine, 0, "review"
+    """Cuenta las consultas de toda la corrida, aunque la atiendan varios procesos seguidos."""
+
+    def __init__(self, engine=None, *, spent=0, spend=None):
+        self.engine, self.spent, self.calls, self.kind, self.spend = engine, spent, 0, "review", spend
 
     def request(self, prompt, schema):
-        if self.calls >= MAX_CALLS:
-            raise CodexUnavailable("Límite de consultas del turno; reanudar explícitamente")
+        if self.spent + self.calls >= MAX_CALLS:
+            raise CodexUnavailable("Límite de consultas de la corrida; continúa en la siguiente")
         self.engine = self.engine or Codex()
         self.calls += 1
+        if self.spend:
+            self.spend()
         with event("assistance_" + self.kind):
             return self.engine.request(prompt, schema)
 
@@ -156,22 +176,31 @@ def _process(folder, engine):
     kinds = {task["kind"] for task in read_json(folder / "request.json")["tasks"]}
     selected = {kind: {task["key"] for task in read_json(folder / "request.json")["tasks"]
                       if task["kind"] == kind} for kind in kinds}
+    if "merges" in kinds:
+        engine.kind = "merges"
+        combine.review(info, folder, reports, engine, selected=selected["merges"])
+    combined = combine.apply(reports, folder)
     if "groups" in kinds:
         engine.kind = "groups"
         grouping.review_groups(snapshot["records"], info, folder, reports, engine, selected=selected["groups"])
     if "options" in kinds:
         engine.kind = "options"
-        options.clarify(info, folder, reports, engine, selected=selected["options"])
+        options.clarify(info, folder, combined, engine, selected=selected["options"])
     if "titles" in kinds:
         engine.kind = "titles"
-        titles.review(info, folder, reports, engine, selected=selected["titles"])
+        titles.review(info, folder, combined, engine, selected=selected["titles"])
 
 
 def worker(root, token, engine=None):
     """Nunca escribe propuestas, evidencias originales ni el estado del investigador."""
-    budget = Budget(engine)
     with Run(root, "background_assistance") as run:
         with closing(connect(root)) as db:
+            def spend():
+                # También renueva el plazo: un trabajo largo no debe parecer abandonado.
+                with db:
+                    db.execute("UPDATE worker SET calls=calls+1,until=? WHERE token=?", (time.time() + LEASE, token))
+
+            budget = Budget(engine, spent=db.execute("SELECT calls FROM worker WHERE id=1").fetchone()[0], spend=spend)
             try:
                 while True:
                     with db:
@@ -200,6 +229,20 @@ def worker(root, token, engine=None):
                 with db:
                     db.execute("UPDATE worker SET until=0 WHERE token=?", (token,))
                 run.data["calls"] = budget.calls
+
+
+def adopt(root, previous, folder):
+    """Las revisiones ya pedidas para la carpeta anterior sirven en la nueva; no se vuelven a pagar."""
+    if not (Path(root) / "state" / "assistance" / "queue.sqlite3").exists():
+        return
+    source, scope = str(previous.resolve()), str(folder.resolve())
+    with closing(connect(root)) as db, db:
+        for job_id, path, encoded in db.execute("SELECT id,folder,tasks FROM jobs WHERE state<>'collected'").fetchall():
+            request = read_json(Path(path) / "request.json", {})
+            if request.get("source") == source:
+                moved = [{**task, "scope": scope} for task in json.loads(encoded)]
+                atomic_json(Path(path) / "request.json", {**request, "source": scope, "tasks": moved})
+                db.execute("UPDATE jobs SET tasks=? WHERE id=?", (json.dumps(moved), job_id))
 
 
 def collect(frame, info, folder, reports, root):
@@ -234,8 +277,7 @@ def resume(root):
     if not (Path(root) / "state" / "assistance" / "queue.sqlite3").exists():
         return
     with closing(connect(root)) as db, db:
-        db.execute("UPDATE worker SET paused=0 WHERE id=1")
-        db.execute("UPDATE jobs SET state='queued' WHERE state='blocked'")
+        _renew(db)
     kick(root)
 
 

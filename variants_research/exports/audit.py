@@ -6,6 +6,7 @@ from pathlib import Path
 from ..research.local import NO_VARIANTS
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
+from . import combine
 from .assistance import enqueue
 from .evidence import evidence_reports
 from .grouping import review_groups
@@ -40,7 +41,8 @@ def clarify_export(path, root, *, mapping=None, engine=None):
             run.data.update(result="queued")
         else:
             engine, reviewed = review_groups(frame.to_dict("records"), info, folder, reports, engine)
-            clarify(info, folder, reports, engine)
+            combine.review(info, folder, reports, engine)
+            clarify(info, folder, combine.apply(reports, folder), engine)
             _, _, result = refresh_plan(path, root, mapping)
             result["grouping"]["reviewed"] = reviewed
             run.data.update(result=result["status"], source_sha256=result["source_sha256"])

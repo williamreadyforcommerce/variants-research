@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from .catalog import MAX_OPTIONS
+from .catalog import MAX_OFFICIAL, MAX_OPTIONS
 from .paths import RULES
 from .storage import read_json
 
@@ -102,12 +102,12 @@ def _combinations(evidence):
 
 
 def _options(fact):
-    pairs = fact["options"]
-    if not isinstance(pairs, list) or not 1 <= len(pairs) <= MAX_OPTIONS:
+    pairs, selector = fact["options"], fact["method"] == "direct" and fact.get("format") == "Magento"
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= (MAX_OFFICIAL if selector else MAX_OPTIONS):
         raise Rejected("El grupo requiere entre 1 y 3 opciones. No se recortan dimensiones.")
     if not literal(fact["ref"]):
         raise Rejected("Referencia incompleta o inválida")
-    options, selector = {}, fact["method"] == "direct" and fact.get("format") == "Magento"
+    options = {}
     for pair in pairs:
         if (not isinstance(pair, (list, tuple)) or len(pair) != 2
                 or not atomic(pair[0]) or not atomic(pair[1], selector=selector)):

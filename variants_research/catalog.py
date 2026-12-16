@@ -10,6 +10,7 @@ from .paths import DEMO
 
 HEADERS = ["id_prueba", "marca_prueba", "modelo_prueba", "alterno_prueba"]
 MAX_OPTIONS = 3
+MAX_OFFICIAL = 8  # opciones que se leen de un selector oficial antes de unirlas en tres
 OUT = ["sku_origen_prueba", "modelo_prueba", "referencia_prueba"]
 for slot in range(1, MAX_OPTIONS + 1):
     OUT.extend([f"Variant Option {slot}", f"Variant Value {slot}"])

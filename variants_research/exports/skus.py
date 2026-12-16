@@ -42,3 +42,9 @@ def converted_sku(before, after):
     """Única sustitución de SKU permitida en los datos core del single convertido."""
     match = VARIANT.fullmatch(after)
     return bool(BASE.fullmatch(before) and match and match[1] == before and match[2] == "-V")
+
+
+def same_pattern(skus):
+    """Todos comparten base APL y separador."""
+    matches = [VARIANT.fullmatch(sku) for sku in skus]
+    return all(matches) and len({(match[1], match[2]) for match in matches}) == 1

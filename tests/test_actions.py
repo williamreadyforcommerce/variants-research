@@ -99,7 +99,7 @@ class ActionTests(unittest.TestCase):
         self.write(parent())
         self.evidence(report())
         result, rows = self.run_plan()
-        folder = Path(result["csv"]).parent
+        folder = Path(result["csv"]).parent / "datos"
         changes = json.loads((folder / "cambios.json").read_text(encoding="utf-8"))
         info = json.loads((folder / "inventario.json").read_text(encoding="utf-8"))
         rows[1]["SKU"] = "LOST"
@@ -143,7 +143,7 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(next(r for r in rows if r["Slug"] == "b" and not r["Part Numbers"])["Action"], "Re-Create")
         self.assertEqual(next(r for r in rows if r["Slug"] == "b" and r["Part Numbers"] == "004")["Action"], "")
         new = next(r for r in rows if r["Slug"] == "a" and r["Part Numbers"] == "003")
-        self.assertEqual((new["Action"], new["SKU"]), ("New Product", b[1]["SKU"]))
+        self.assertEqual((new["Action"], new["SKU"]), ("New Product", "APL000001-V3"))
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["review"], 1)
 
@@ -266,7 +266,7 @@ class ActionTests(unittest.TestCase):
         self.write([original])
         self.evidence(report())
         result, rows = self.run_plan()
-        folder = Path(result["csv"]).parent
+        folder = Path(result["csv"]).parent / "datos"
         changes = json.loads((folder / "cambios.json").read_text(encoding="utf-8"))
         info = json.loads((folder / "inventario.json").read_text(encoding="utf-8"))
         self.assertEqual(changes[0]["role"], "converted_parent")

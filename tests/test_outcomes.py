@@ -12,7 +12,7 @@ from tests.fixtures import parent, report, single
 from tests.test_trial import HOST, ITEM, SITE, anchor, detail
 from variants_research.exports.audit import approve_unchanged, unchanged_products
 from variants_research.exports.pilot import prepare_pilot, run_pilot
-from variants_research.exports.summary import summary_lines
+from variants_research.exports.summary import detail_lines, summary_lines
 from variants_research.exports.tables import read_table
 from variants_research.exports.workflow import workflow
 from variants_research.portal.app import Portal
@@ -142,11 +142,13 @@ class ProductOutcomeTests(unittest.TestCase):
 
     def test_summary_separates_the_reasons(self):
         self.evidence(("000", "x"), "F")
-        text = "\n".join(summary_lines(self.run_sample({"001": NOT_FOUND})))
-        for expected in ("1 con variantes demostradas", "8 con ficha oficial, sin variantes publicadas",
-                         "1 no encontrados en la web oficial", "NO ENCONTRADOS EN LA WEB OFICIAL", "General g1"):
-            self.assertIn(expected, text)
-        self.assertNotIn("Codex intente", text)
+        plan = self.run_sample({"001": NOT_FOUND})
+        summary, detail = "\n".join(summary_lines(plan)), "\n".join(detail_lines(plan))
+        for label, count in (("Con variantes", 1), ("Sin variantes publicadas", 8), ("No encontrados", 1)):
+            self.assertRegex(summary, rf"{label} +{count}\n")
+        for expected in ("NO ENCONTRADOS", "General g1"):
+            self.assertIn(expected, detail)
+            self.assertNotIn(expected, summary)
 
     def test_parent_with_one_page_per_variant_needs_review(self):
         rows = [*parent("p", ("100", "101")), *(single(f"g{i}", f"{i:03d}", f"APL{i:06d}") for i in range(11))]
@@ -163,7 +165,7 @@ class ProductOutcomeTests(unittest.TestCase):
         result = workflow(self.path, self.runs, slug="g11")
         self.assertEqual([self.lines(result, slug)[0]["Status"] for slug in ("g0", "g11")], ["researched"] * 2)
         self.assertEqual(result["requested_slug"], "g11")
-        self.assertIn("2 productos analizados hasta ahora", "\n".join(summary_lines(result)))
+        self.assertIn("ARCHIVOS (CSV Y EXCEL)", summary_lines(result))
 
     def test_full_rebuild_keeps_the_chosen_parent(self):
         self.evidence(("000", "005"), "F")

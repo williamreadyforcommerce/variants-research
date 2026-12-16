@@ -1,17 +1,20 @@
 # Variantes de Apollo
 
-Los SKU de variantes realmente nuevas siguen la base `APL` de seis dígitos y el estilo de sus hermanas (`-N` o `-VN`), desde el mayor consecutivo y sin colisiones en el archivo. Un single `APL123456` convertido en parent usa `APL123456-V1`, `APL123456-V2`, etc.; su fila parent queda sin SKU y con `Re-Create`. Las variantes existentes o trasladadas conservan su SKU. Un formato ambiguo queda intacto para revisión.
+Los SKU de las variantes que entran en un parent, nuevas o traídas de otro producto, siguen la base `APL` de seis dígitos y el estilo de sus hermanas (`-N` o `-VN`), desde el mayor consecutivo y sin colisiones en el archivo. Un single `APL123456` convertido en parent usa `APL123456-V1`, `APL123456-V2`, etc.; su fila parent queda sin SKU y con `Re-Create`. Solo conserva su SKU la variante que ya estaba en ese parent; el SKU anterior de una trasladada queda en su fila `Delete`. Un formato ambiguo queda intacto para revisión.
 
 La búsqueda usa part number y barcode literal disponible. Si no se identifica el producto en la web oficial, queda `not_found`, `No Change` y pendiente de otra validación futura. Un bloqueo o error técnico no acredita ausencia.
 
-## Entregas de resultados · 0.2.18
+## Entregas de resultados · 0.2.26
 
-Cada reconstrucción genera automáticamente dos CSV en la carpeta de la investigación, sin consultar a Codex:
+La carpeta de cada export muestra solo tres hojas, cada una en CSV y Excel con los mismos valores. Se actualizan en cada reconstrucción, sin consultar a Codex:
 
-- `resultados_completos.csv`: resultados completos respaldados por evidencia, incluidas altas de variantes y productos sin cambios. Conserva `Action` e `Information source` y retira `Status` y `Status Detail`. No exige convertir automáticamente el Status interno en validated.
-- `requieren_revision.csv`: no encontrados, conflictos, rechazos y propuestas que requieren decisiones, como una agrupación sugerida por IA sin aprobar. Conserva estado, notas y `Information source`. Si faltan enlaces, nombres de opción por revisar o una aprobación quedó obsoleta, se explica aquí.
+- `catalogo_propuesto`: el catálogo entero, con lo resuelto y lo que falta por investigar.
+- `resultados_completos`: resultados completos respaldados por evidencia, incluidas altas de variantes y productos sin cambios. Conserva `Action` e `Information source` y retira `Status` y `Status Detail`. No exige convertir automáticamente el Status interno en validated.
+- `requieren_revision`: no encontrados, conflictos, rechazos y propuestas que requieren decisiones, como separar un grupo por sugerencia de la IA. Conserva estado, notas y `Information source`. Si faltan enlaces, nombres de opción por revisar o una aprobación quedó obsoleta, se explica aquí.
 
-Los enlaces están en `Information source`, separados por saltos de línea cuando hay varios. Las variantes enlazan su evidencia concreta; los parents reúnen los enlaces de sus hijas. Las búsquedas sin coincidencia conservan el enlace consultado. Las notas explican el resultado sin acumular URLs. Los productos todavía sin investigar quedan fuera de ambos CSV y continúan pendientes.
+Los archivos internos del programa están en la subcarpeta `datos`; no hace falta abrirlos. Si una hoja está abierta en Excel, la corrida continúa, avisa y actualiza esa hoja en la siguiente reconstrucción.
+
+Los enlaces están en `Information source`, separados por saltos de línea cuando hay varios. Las variantes enlazan su evidencia concreta; los parents reúnen los enlaces de sus hijas. Las búsquedas sin coincidencia conservan el enlace consultado. Las notas explican el resultado sin acumular URLs. Los productos todavía sin investigar quedan fuera de `resultados_completos` y `requieren_revision`, y continúan pendientes.
 
 La clasificación conserva casos completos: una conversión, separación o traslado mantiene juntas todas sus filas, incluidas las `Delete` y sus altas de destino. Los dos archivos no reparten un mismo caso. La propuesta completa CSV/Excel y la auditoría siguen guardadas como archivos internos; el portal muestra las dos entregas en el resumen de resultados. Las acciones siguen siendo una propuesta local, sin importación al PIM.
 
@@ -32,9 +35,11 @@ El panel muestra los XLSX/CSV de `files/` en orden alfabético, sus filas y marc
 | `1` | Script sin IA |
 | `2` | Script con IA asistente |
 
-Después se elige el archivo, si hay varios, y el alcance: `1` todos los pendientes o `2` lote. El lote acepta Enter para 20 o una cantidad personalizada. Escribe `salir` para cerrar. Para otras gestiones usa texto: `resultados`, `estado`, `roadmap` o una petición. La antigua opción 7 ya no se muestra. Los fallos de Codex pausan la asistencia y conservan sus tareas; la investigación no espera al modelo.
+Después se elige el archivo, si hay varios, y el alcance: `1` todos los pendientes o `2` lote. El lote acepta Enter para 20 o una cantidad personalizada. Escribe `salir` para cerrar. Para otras gestiones usa texto: `revisar`, `resultados`, `estado`, `roadmap` o una petición. Los fallos de Codex pausan la asistencia y conservan sus tareas; la investigación no espera al modelo.
 
-Cuando las variantes de un parent tienen ficha oficial pero ninguna publica opciones, Codex opina si cada una corresponde al grupo. Si corresponde, queda en `No Change`; si no, la propuesta la pasa a un single propio con todos sus datos. Ante la duda no se cambia nada, y siempre falta tu aprobación.
+Cuando las variantes de un parent tienen ficha oficial pero ninguna publica opciones, Codex opina si cada una corresponde al grupo. Si corresponde, queda en `No Change`; si no, la propuesta la pasa a un single propio con todos sus datos. Ante la duda no se cambia nada. Un grupo confirmado pasa solo a `resultados_completos.csv`; una separación cambia el catálogo y espera tu decisión en `requieren_revision.csv`. Escribe `revisar` en el portal para aprobarla o rechazarla. Los demás resultados demostrados no necesitan aprobación individual: comprueba una muestra antes de importar.
+
+**Familias con más de tres opciones.** El catálogo admite tres. Si la web oficial publica más, la familia sigue en un solo parent: la IA elige qué opciones se leen mejor juntas y Python une sus valores, por ejemplo `Gypsy Only - 12V`. No se elimina ninguna opción, valor ni variante. Python rechaza la unión si alguna variante pierde un valor o dos quedan iguales. Hasta tener una respuesta válida, la familia completa espera en `requieren_revision`.
 
 Los nombres de opción publicados por la marca pueden ser genéricos, como `Variant`. Codex propone uno más claro (`Buttons`) y Python solo acepta un cambio de nombre seguro: los valores y las referencias no cambian, y los grupos que ya aprobaste no se tocan. En la línea de comandos es `--clarify-options`.
 
@@ -98,7 +103,7 @@ La regla permanente está en `reglas/variantes.json`, versión 1.10. Todo export
 - El propio single que se convierte en parent conserva su fila, Slug, Brands y campos de parent con `Re-Create`. Si su título contiene la referencia o un valor de una sola variante, pasa a `Marca - nombre oficial de la familia`; un título general se conserva. Sus datos core pasan a una primera hija `New Product` inmediatamente debajo, conservando referencia, barcode y retail, con SKU derivado de la base original más `-V` y consecutivo. Las demás hijas nuevas van después. No queda una fila `Delete` del single convertido ni se crea otro parent debajo.
 - Un parent compatible conserva las hijas que no cambian con `No Change` y recibe las referencias nuevas con `New Product`. Una variante que sigue en el mismo parent y necesita una corrección se actualiza en su propia fila con `New Product`, conservando SKU, referencia y código de barras; el parent lleva `Re-Create`. Nunca se borra para volver a agregarla en el mismo parent.
 - Un parent mal agrupado puede separarse con evidencia oficial suficiente. Las variantes trasladadas mantienen la fila original `Delete` y otra fila `New Product` en el grupo correcto. El parent donante lleva `Re-Create` si conserva hijas o recibe reemplazos, o `Delete` si queda vacío. No se separa por parecido del título ni por diferencias de opciones sin evidencia.
-- Si la misma familia oficial ya está representada por varios singles, solo el single elegido como parent se convierte con `Re-Create`. Los otros singles absorbidos permanecen intactos con `Delete` y tienen filas nuevas de variante en el destino, manteniendo SKU, códigos de barras y retail. Los títulos nuevos de variantes se forman con los valores de opción. Los campos de parent incompatibles quedan para revisión.
+- Si la misma familia oficial ya está representada por varios singles, solo el single elegido como parent se convierte con `Re-Create`. Los otros singles absorbidos permanecen intactos con `Delete` y tienen filas nuevas de variante en el destino, manteniendo referencia, códigos de barras y retail, con el siguiente SKU del parent de destino. Los títulos nuevos de variantes se forman con los valores de opción. Los campos de parent incompatibles quedan para revisión.
 - Un grupo sin evidencia completa, con referencias contradictorias, huérfanos o duplicados conserva todas sus filas intactas. Las columnas adicionales se conservan y requieren un mapa `--fields` antes de reorganizarlas.
 
 Toda salida tiene una columna `Action`, creada si falta y conservada en su posición si ya existe. Solo admite `New Product`, `Delete`, `No Change` y `Re-Create`; el vacío identifica investigación pendiente. Nunca se usa `No Change` para afirmar que un producto no investigado fue validado. Las referencias/SKU pueden aparecer en una fila `Delete` y otra `New Product`: solo puede haber una instancia activa de cada referencia de una marca y de cada SKU creado. Estas acciones son un plan local y no se ejecutan sobre el PIM.
@@ -118,24 +123,25 @@ python -m variants_research.main --input "files/export.xlsx" --investigate-expor
 
 La investigación trata un solo producto/familia, hasta 20 referencias existentes. Busca por referencia pública usando el motor actual, comparte páginas dentro del alcance y reutiliza informes confirmados. El SKU interno no se usa como búsqueda. Los resultados se guardan tras cada referencia. `--retry-review` permite repetir de forma explícita un intento en revisión o interrumpido; `--refresh` revalida incluso si hay evidencia confirmada. Se mantienen las pausas y bloqueos del servidor. El estado del producto solicitado se informa separado del número de pendientes del catálogo; un producto completado devuelve código 0 aunque otros sigan pendientes. La cobertura web mantiene los límites del lector; no convierte una ficha sin variantes visibles en configuración única demostrada.
 
-Cada alcance se guarda en `runs/exports/export-<huella>/` con estos archivos:
+Cada alcance se guarda en `runs/exports/export-<huella>/`. Las tres hojas quedan a la vista y el resto en `datos/`:
 
 | Archivo | Contenido |
 | --- | --- |
 | `original.csv` / `original.xlsx` | Copia exacta del archivo recibido |
 | `fuente.json` | Todas las columnas y filas originales como texto |
 | `inventario.json` | Huella, fechas, conteos, agrupaciones, excepciones y copia de las reglas |
-| `catalogo_propuesto.csv` / `catalogo_propuesto.xlsx` | Plan completo con Action, filas originales intactas y altas separadas; ambos formatos se vuelven a leer para verificar valores |
+| `../catalogo_propuesto`, `../resultados_completos`, `../requieren_revision` (CSV y Excel) | Plan completo con Action, filas originales intactas y altas separadas, y sus dos entregas; ambos formatos se vuelven a leer para verificar valores |
 | `plan.json` | Operaciones propuestas, motivos de revisión, informes usados y huella del CSV |
 | `cambios.json` | Fila de origen, valores anteriores, fila de destino y valores propuestos |
 | `status.json` | Única autoridad del avance: Status de cada producto del programa, ligado a la fuente y propuesta |
 | `cases.json` / `reviews.json` | Casos relacionados, evidencia y decisiones con responsable, fecha y huella |
 | `opciones.json` | Nombres de opción revisados por Codex, con la propuesta recibida y el nombre aplicado |
+| `combinaciones.json` | Opciones que la IA eligió unir en familias con más de tres |
 | `progreso.json` | Referencias intentadas y estado; se crea al investigar |
 
 Los informes de investigación se comparten entre alcances en `runs/evidence/<huella>/`.
 
-El original de `files/` no se sobrescribe. Cada fila original conserva su correspondencia y datos; las columnas reservadas Action y Status pertenecen al programa. La excepción de negocio es el single convertido en parent: se exige evidencia, se valida el vaciado de sus datos core y se comprueba que la primera hija conserve sus referencias, códigos de barras y retail, con el SKU derivado de la base original más -V y consecutivo. La auditoría guarda el antes completo. No se permite un Delete nuevo de una referencia sin su alta de destino ni un Re-Create en un single que no se esté convirtiendo correctamente en parent. Los Slugs nuevos son provisionales (`--vr-...`); los SKU nuevos se asignan con la regla APL aprobada; no se inventan códigos de barras. La copia Excel conserva valores como texto y estilos básicos. El archivo incluye datos aún sin investigar y **no está listo para importar**. Cambiar archivo, reglas, mapa de campos o `VERSION` de `export_workflow.py` crea otro alcance; formatear o mover código no. Un cambio incompatible de la lógica exige incrementar `VERSION`; cambiar la propuesta o evidencia invalida la revisión anterior.
+El original de `files/` no se sobrescribe. Cada fila original conserva su correspondencia y datos; las columnas reservadas Action y Status pertenecen al programa. La excepción de negocio es el single convertido en parent: se exige evidencia, se valida el vaciado de sus datos core y se comprueba que la primera hija conserve sus referencias, códigos de barras y retail, con el SKU derivado de la base original más -V y consecutivo. La auditoría guarda el antes completo. No se permite un Delete nuevo de una referencia sin su alta de destino ni un Re-Create en un single que no se esté convirtiendo correctamente en parent. Los Slugs nuevos son provisionales (`--vr-...`); los SKU nuevos se asignan con la regla APL aprobada; no se inventan códigos de barras. La copia Excel conserva valores como texto y estilos básicos. El archivo incluye datos aún sin investigar y **no está listo para importar**. Cambiar archivo, reglas, mapa de campos o `VERSION` de `export_workflow.py` crea otro alcance; formatear o mover código no. Si solo cambian las reglas, el alcance nuevo hereda el avance y las respuestas de la IA del anterior, lo aparta en `runs/archive/exports/` sin borrarlo y vuelve a intentar lo que las reglas previas no podían resolver. Un cambio incompatible de la lógica exige incrementar `VERSION`; cambiar la propuesta o evidencia invalida la revisión anterior.
 
 En Lewmar hay 393 filas: 276 singles y 24 parents con 93 hijas, para 300 productos por Slug. Conforme a la directriz del responsable, todos entran sin optimizar ni investigar. El avance posterior se determina exclusivamente por el Status propio del programa. La auditoría del piloto y el contrato PIM siguen pendientes.
 
@@ -147,8 +153,8 @@ La columna `Status` del Excel/CSV refleja `status.json`; un Status recibido en e
 | --- | --- |
 | `pending` | Sin investigación suficiente ni intento pendiente de resolver |
 | `researching` | Investigación en curso |
-| `researched` | Evidencia procesada y propuesta técnica; falta revisión explícita |
-| `no_variants` | La ficha oficial tiene la referencia exacta y no publica opciones. Se conserva con `No Change`; no afirma que sea único y falta tu aprobación |
+| `researched` | Evidencia completa y propuesta preparada; la aprobación individual es opcional |
+| `no_variants` | La ficha oficial tiene la referencia exacta y no publica opciones. Se conserva con `No Change`; no afirma que sea único |
 | `not_found` | El buscador oficial no devuelve la referencia o devuelve varios productos sin uno claro. Se conserva con `No Change` y la nota de que no se encontró |
 | `needs_review` | Conflicto, estructura ambigua o intento incompleto/interrumpido |
 | `validated` | Propuesta actual validada explícitamente y registrada |
@@ -156,7 +162,7 @@ La columna `Status` del Excel/CSV refleja `status.json`; un Status recibido en e
 
 La columna `Status Detail` explica el resultado de cada producto e incluye el enlace consultado; «Aún no investigado» identifica los que no se han buscado. La propuesta acumula todo lo analizado para el archivo, aunque el resumen muestre solo la última corrida.
 
-En la revisión del portal, `s` muestra todos los productos sin variantes publicadas y permite aprobarlos juntos.
+Escribe `revisar` para abrir la revisión del portal. Allí, `s` muestra todos los productos sin variantes publicadas y permite aprobarlos juntos.
 
 Una respuesta confirmed de Codex no produce validated. Reabrir una revisión quita la validación, pero conserva la evidencia para revisar de nuevo. La ejecución de una corrida puede terminar correctamente mientras los productos siguen researched; terminar no significa validar. Action describe operaciones propuestas al PIM y no certifica el estado de investigación.
 
@@ -179,7 +185,7 @@ El portal ofrece preparar una muestra técnica de hasta 12 productos (mínimo 10
 
 ```powershell
 python -m variants_research.main --input "files/export.xlsx" --prepare-mixed-pilot --pilot-size 12
-python -m variants_research.main --input "files/export.xlsx" --run-mixed-pilot --pilot-manifest "runs/exports/export-<huella>/piloto-<seleccion>.json"
+python -m variants_research.main --input "files/export.xlsx" --run-mixed-pilot --pilot-manifest "runs/exports/export-<huella>/datos/piloto-<seleccion>.json"
 ```
 
 El primer comando imprime la ruta exacta del manifiesto para el segundo. La cantidad admite 10–20 productos; una familia puede tener varias referencias existentes y ese total se informa por separado. Las filas con acciones pendientes y los grupos con más de 20 referencias existentes quedan fuera de la selección automática. Para una selección manual, `exports.pilot.prepare_pilot(..., size=12, slugs=[...])` valida la lista exacta.
@@ -210,7 +216,7 @@ Se necesita una hoja con encabezados y una fila. Brands, SKU, Part Numbers y Tit
 
 Python comprueba marca y título de una ficha enlazada, lee referencias, controles y tablas y busca datos JSON-LD. También lee configuraciones Magento con referencias y opciones enlazadas por identificador interno, sin ejecutar JavaScript. Busca la referencia pública y compara hasta tres fichas por modelo. El ensayo admite siete lecturas, incluidos hasta tres saltos por redirección HTTPS al mismo servidor, sin reintentos.
 
-Cada servidor tiene una pausa mínima de seis segundos desde el final de la visita anterior. SQLite coordina las ejecuciones locales. Un bloqueo o desafío detiene el servidor durante al menos 24 horas. El ensayo conserva las páginas y paradas durante 24 horas. Para revalidar el XLSX original de una fila se puede añadir `--refresh --gap 10`. El intervalo admite de 6 a 120 segundos y la actualización respeta las pausas del servidor. El archivo con las variantes completadas es un resultado y queda fuera del lector de una fila.
+Cada página la pide Chromium, controlado por Playwright; no hay otro cliente HTTP. Solo se carga el documento, sin imágenes ni scripts, y la sesión se conserva entre las páginas de un mismo producto. Cada servidor tiene una pausa mínima de diez segundos desde el final de la visita anterior. Si responde despacio, descansa el doble de lo que tardó. Tras un error 500 o una espera agotada, la pausa sube a 30 segundos, 2 minutos y 5 minutos, y vuelve a diez segundos cuando responde bien. Cada página puede tardar hasta 45 segundos. SQLite coordina las ejecuciones locales. Un bloqueo o desafío detiene el servidor durante al menos 24 horas. El ensayo conserva las páginas y paradas durante 24 horas. Para revalidar el XLSX original de una fila se puede añadir `--refresh --gap 10`. El intervalo admite de 10 a 120 segundos y la actualización respeta las pausas del servidor. El archivo con las variantes completadas es un resultado y queda fuera del lector de una fila.
 
 La IA descubre el sitio y revisa evidencia compacta. Si la muestra pasó la validación pero la investigación resulta insuficiente, puede buscar en el índice público por dominio y número de parte. Python compara descripciones con diferencias numéricas reconocidas. Una cita indexada solo genera candidatos en informe.json. El código 2 indica revisión o error. El CSV de ensayo solo recibe referencias validadas. Los resultados quedan en `runs/`, fuera de Git.
 
@@ -297,7 +303,7 @@ El programa carga [reglas/variantes.json](reglas/variantes.json) una vez al inic
 3. **Control de salida.** Cada variante conserva de uno a tres pares `Variant Option` y `Variant Value`. Cuatro colores son cuatro valores de una opción. Cuatro opciones quedan en revisión sin cortar la cuarta, incluso cuando la IA pide confirmar el grupo. Una referencia contradictoria, un valor faltante o nombres incompatibles excluyen el conjunto. Los pares libres del CSV se dejan vacíos.
 4. **Evidencia.** En SQLite, `variants.method` registra `direct` o `model`, `options` contiene los pares y `evidence` contiene las citas que se pueden resolver en las solicitudes de decisión y en la traza del producto.
 
-Para ampliar los criterios, editar las instrucciones en el JSON, aumentar la versión y añadir casos de regresión. Modificar el contenido genera un alcance nuevo, aunque se haya olvidado cambiar la versión. El intervalo de una a tres opciones está protegido por Python y SQLite. Una regla nueva que deba bloquear la exportación de manera determinista requiere también su comprobación en Python.
+Para ampliar los criterios, editar las instrucciones en el JSON, aumentar la versión y añadir casos de regresión. Modificar el contenido genera un alcance nuevo con el avance heredado, aunque se haya olvidado cambiar la versión. El intervalo de una a tres opciones está protegido por Python y SQLite. Una regla nueva que deba bloquear la exportación de manera determinista requiere también su comprobación en Python.
 
 ## Inspeccionar un caso
 
@@ -340,26 +346,26 @@ El [ejemplo de perfil](demo/profile.example.json) está desactivado y no requier
 Los datos reales, archivos de estado y credenciales permanecen fuera del repositorio. Antes de publicar una versión se revisan los archivos y se ejecutan las pruebas desde un clon limpio.
 
 
-## Asistencia en segundo plano · 0.2.19
+## Asistencia en segundo plano
 
 La investigación normal del export mixto utiliza el validador local. Codex interviene en conversación del portal, nombres de opción ambiguos, títulos de parents contrastados con nombres oficiales y agrupaciones cuyas referencias oficiales aparecen en fichas sin opciones. La identificación de una marca nueva y la autorización de su sitio siguen siendo una preparación explícita anterior a investigar. Los no encontrados y errores de acceso no se mandan a Codex para inventar evidencia.
 
 Continuar con Codex mantiene la investigación y encola las revisiones sin esperar al modelo. Un único trabajador oculto procesa copias inmutables de las tareas. Solo el proceso principal incorpora respuestas compatibles en el siguiente punto seguro: al continuar, reconstruir o consultar la propuesta. El trabajador nunca modifica la propuesta, las evidencias originales ni el estado de investigación. Continuar sin IA deshabilita el encolado de nuevas consultas.
 
-Hay un presupuesto de seis consultas por turno; cada consulta puede agrupar hasta 10 grupos o 20 familias de opciones/títulos. No se habilitan dos llamadas simultáneas a IA: la concurrencia es entre investigación y asistencia. La cola durable evita solicitudes duplicadas y conserva pendientes ante cuota, sesión o respuesta incompleta. Continuar con Codex permite reanudar la asistencia pausada. Las respuestas tardías se descartan si cambiaron los hechos. El caché de nombres está vinculado a nombres y valores; no se reutiliza tras modificar esa evidencia.
+Hay un máximo de seis consultas por corrida, aunque la asistencia se inicie varias veces; se renueva al empezar otra corrida o al pedir la revisión de forma explícita. Las revisiones se envían al reunir 20 y, al terminar, las que queden: una consulta agrupa hasta 10 grupos o 20 familias de opciones/títulos. Si se alcanza el máximo, lo pendiente continúa en la siguiente corrida con IA. No se habilitan dos llamadas simultáneas a IA: la concurrencia es entre investigación y asistencia. La cola durable evita solicitudes duplicadas y conserva pendientes ante cuota, sesión o respuesta incompleta. Continuar con Codex permite reanudar la asistencia pausada. Las respuestas tardías se descartan si cambiaron los hechos. El caché de nombres está vinculado a nombres y valores; no se reutiliza tras modificar esa evidencia. Aclarar el nombre de una opción no invalida un título ya revisado.
 
-Los títulos sugeridos solo pueden elegir nombres de familia acreditados; Python conserva SKU, referencias, barcodes y opciones y registra el cambio del título. Los grupos propuestos siguen requiriendo aprobación. La navegación conserva su pausa mínima de seis segundos y nunca se paraleliza por esta asistencia. Se registran llamadas y duración por escenario; tokens y cuota restante permanecen desconocidos, sin estimaciones ficticias.
+Los títulos sugeridos solo pueden elegir nombres de familia acreditados; Python conserva SKU, referencias, barcodes y opciones y registra el cambio del título. Solo las separaciones propuestas requieren aprobación. La navegación conserva su pausa mínima de diez segundos y nunca se paraleliza por esta asistencia. Se registran llamadas y duración por escenario; tokens y cuota restante permanecen desconocidos, sin estimaciones ficticias.
 
 Las pruebas automáticas deshabilitan el arranque real mediante VARIANTS_ASSISTANCE_AUTOSTART=0. Las rutas históricas de demo/piloto configurable se conservan como herramientas de ensayo; el flujo de producción descrito corresponde al export mixto del portal.
 
 
-## Portal y lotes · 0.2.21
+## Portal y lotes
 
-La pantalla inicial solo ofrece 1: Script sin IA, y 2: Script con IA asistente. Tras elegir el archivo, 1 ejecuta todos los pendientes y 2 un lote: Enter acepta 20, o se escribe una cantidad personalizada. Escribe salir para cerrar; resultados, estado, roadmap y solicitudes en texto siguen disponibles. No aparece la lista avanzada de la antigua opción 7.
+La pantalla inicial ofrece 1: Script sin IA, y 2: Script con IA asistente. Tras elegir el archivo, 1 ejecuta todos los pendientes y 2 un lote: Enter acepta 20, o se escribe una cantidad personalizada. Escribe `ayuda` para ver las demás palabras: `revisar`, `resultados`, `detalle`, `abrir`, `estado`, `roadmap`, `sesión` y `salir`. El inicio muestra el archivo, los productos revisados y los que faltan. El resumen final trae solo los totales y lo que sigue; `detalle` explica cada producto y `abrir` abre la carpeta de los archivos. El detalle técnico completo sigue disponible en la línea de comandos con `--json`.
 
-Los lotes recorren productos elegibles aún no intentados, reutilizando el estado del programa y guardando cada resultado. Los casos sin evidencia, no encontrados o con errores previos conservan su revisión separada. Un bloqueo/challenge/cooldown detiene el lote; tres fallos de acceso consecutivos también lo detienen. No significa que todos los productos hayan quedado resueltos: el resumen distingue el final del alcance y las revisiones pendientes. Ctrl+C conserva el avance; la siguiente ejecución selecciona pendientes sin repetir los intentos guardados.
+Los lotes recorren primero los productos elegibles aún no intentados y guardan cada resultado. Al final reintentan una sola vez los que fallaron por acceso o quedaron interrumpidos, empezando por el más antiguo. Un bloqueo se respeta un día antes de reintentar ese producto. Si una revalidación falla por acceso, se conserva el resultado anterior. Los casos investigados sin conclusión, o una familia con más de tres opciones que espera a la IA, pasan a requiere revisión con su motivo. Un bloqueo/challenge/cooldown detiene el lote; cuatro fallos de acceso consecutivos, ya con esas esperas, también lo detienen. No significa que todos los productos hayan quedado resueltos: el resumen distingue el final del alcance y las revisiones pendientes. Ctrl+C conserva el avance; la siguiente ejecución continúa sin repetir los productos que ya tienen respuesta.
 
-El modo asistido mantiene la investigación local y encola revisiones sin esperar a Codex. El modo sin IA no encola nuevas consultas; un trabajador ya iniciado puede terminar su trabajo anterior. No se ejecutó un lote nuevo sobre Lewmar durante esta implementación.
+El modo asistido mantiene la investigación local y encola revisiones sin esperar a Codex. El modo sin IA no encola nuevas consultas; un trabajador ya iniciado puede terminar su trabajo anterior.
 
 CLI: python -m variants_research.main --input files/export.xlsx --run-export-batch --batch-size 20
 Completo: sustituir --batch-size 20 por --all-pending. Añadir --local para deshabilitar nuevas consultas de IA.

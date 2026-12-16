@@ -120,7 +120,7 @@ class AuditTests(unittest.TestCase):
         (extra / "informe.json").write_text(json.dumps(report(("009", "010"), family="Other")), encoding="utf-8")
         result = workflow(self.path, self.runs, product_number=1)
         review_case(self.path, self.runs, product_number=1)
-        plan = json.loads((Path(result["csv"]).parent / "plan.json").read_text(encoding="utf-8"))
+        plan = json.loads((Path(result["csv"]).parent / "datos" / "plan.json").read_text(encoding="utf-8"))
         self.assertEqual(plan["requested_slug"], "one")
         other = read_table(Path(plan["csv"]))
         self.assertEqual(other[other["Slug"] == "other"].iloc[0]["Action"], "")

@@ -4,6 +4,7 @@ import csv
 import json
 import logging
 import sqlite3
+import sys
 from functools import partial
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from .exports.families import export_family
 from .exports.pilot import prepare_pilot, run_pilot
 from .exports.summary import summary_lines
 from .exports.workflow import prepare, workflow
+from .frame import Notices, show
 from .paths import DEMO, PACKAGE, PROJECT
 from .research.brand import inspect_brand
 from .research.browser import Browser
@@ -85,7 +87,7 @@ def parse_args(argv=None):
     cli.add_argument("--brand", help="Marca seleccionada. Opcional para XLSX.")
     cli.add_argument("--limit", type=int, help="Entre 10 y 20 productos")
     cli.add_argument("--refresh", action="store_true", help="Revalidar las páginas del ensayo XLSX")
-    cli.add_argument("--gap", type=int, default=6, choices=range(6, 121), metavar="6-120",
+    cli.add_argument("--gap", type=int, default=10, choices=range(10, 121), metavar="10-120",
                      help="Segundos de pausa entre visitas al mismo host en XLSX")
     cli.add_argument("--report", type=Path, help="Aplicar evidencia confirmada a un XLSX sin navegar")
     cli.add_argument("--fields", type=Path, help="JSON de columnas adicionales con rol parent o retail")
@@ -125,14 +127,16 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logging.basicConfig(level=logging.WARNING, handlers=[Notices()])
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # un símbolo no debe detener una corrida
     try:
         return _mode(args)(args)
     except KeyboardInterrupt:
-        logger.warning("Proceso interrumpido. Repita el mismo comando para reanudar.")
+        logger.warning("Detenido. Tu avance está guardado.")
         return 130
     except CodexUnavailable as exc:
-        logger.error("%s El avance quedó guardado; repita la misma operación cuando Codex esté disponible.", exc)
+        logger.error("%s Tu avance está guardado; repite la operación cuando la IA esté disponible.", exc)
         return 3
     except (OSError, ValueError, RuntimeError, sqlite3.Error, csv.Error) as exc:
         logger.error("%s", exc)
@@ -183,7 +187,14 @@ def _report(args, result, *, omit):
     if args.json:
         _print(result, omit=omit)
     else:
-        print("\n".join(summary_lines(result)))
+        show("RESULTADO", summary_lines(result))
+
+
+def _brief(args, data, title, lines, *, omit=()):
+    if args.json:
+        _print(data, omit=omit)
+    else:
+        show(title, lines)
 
 
 def _engine(args):
@@ -251,7 +262,8 @@ def _mixed_pilot(args):
                          "ejecutar requiere --input y --pilot-manifest")
     if args.prepare_mixed_pilot:
         size = 12 if args.pilot_size is None else args.pilot_size
-        _print(prepare_pilot(args.input, ROOT / "runs", size=size, mapping=args.fields))
+        sample = prepare_pilot(args.input, ROOT / "runs", size=size, mapping=args.fields)
+        _brief(args, sample, "MUESTRA PREPARADA", [f"✓ {sample['size']} productos listos para investigar."])
         return 0
     if not args.local:
         resume_assistance(ROOT / "runs")
@@ -269,9 +281,10 @@ def _mixed_export(args):
         raise ValueError("Investigar requiere --slug o --product-number; "
                          "revalidar usa --refresh y reintentar --retry-review.")
     if args.inspect_export:
-        _, info, folder = prepare(args.input, ROOT / "runs", args.fields)
-        _print(info, omit={"groups", "rules"})
-        print(folder / "inventario.json")
+        _, info, _ = prepare(args.input, ROOT / "runs", args.fields)
+        _brief(args, info, args.input.name, [
+            f"{info['products']} productos", "",
+            f"Sin variantes   {info['singles']}", f"Con variantes   {info['parents']}"], omit={"groups", "rules"})
         return 0
     if args.investigate_export and not args.local:
         resume_assistance(ROOT / "runs")
@@ -312,8 +325,10 @@ def _brand(args):
     if args.limit is not None:
         raise ValueError("El límite requiere un archivo de entrada.")
     report = inspect_brand(args.brand, Codex(), ROOT / "runs")
-    _print(report)
-    return 0 if report["status"] == "approved" else 2
+    approved = report["status"] == "approved"
+    _brief(args, report, args.brand, ["✓ Sitio oficial comprobado." if approved else
+                                     "! No se pudo comprobar el sitio oficial. " + report.get("reason", "")])
+    return 0 if approved else 2
 
 
 def _batch(args):

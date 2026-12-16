@@ -37,12 +37,20 @@ class ShortcutTests(unittest.TestCase):
         _, actions = snapshot(self.root)
         self.assertTrue(actions["retry_access:1"]["refresh"])
         self.assertEqual(actions["retry_access:1"]["slug"], "g0")
-        folder = Path(result["csv"]).parent
+        folder = Path(result["csv"]).parent / "datos"
         (folder / "progreso.json").write_text("{}", encoding="utf-8")
         restored = workflow(self.path, self.runs)
         self.assertEqual(restored["status_counts"]["needs_review"], 1)
 
-    def test_only_two_modes_and_explicit_scope(self):
+    def test_review_opens_by_name_and_without_codex(self):
+        for typed in ("revisar", "aprobar"):
+            portal = Portal(self.root, offline=True)
+            with patch.object(portal, "review_results", return_value="Revisado") as review, \
+                    patch("variants_research.portal.app.read_command", side_effect=[typed, "salir"]), patch("builtins.print"):
+                portal.loop()
+            review.assert_called_once_with(self.path)
+
+    def test_only_two_options_and_explicit_scope(self):
         options = self.options()
         self.assertEqual(list(options), ["1", "2"])
         self.assertTrue(options["1"].actions[0]["local"])

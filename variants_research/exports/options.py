@@ -7,7 +7,7 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from ..catalog import digest
+from ..catalog import MAX_OPTIONS, digest
 from ..codex import Codex
 from ..policy import atomic, normalize
 from ..storage import atomic_json, read_json
@@ -69,9 +69,11 @@ def family_data(reports):
 
 def _names(saved, key, family=None):
     entry = saved.get(key, {})
-    if family is not None and entry.get("facts") != digest(family):
-        return {}
-    return entry.get("names", {})
+    names = entry.get("names", {})
+    if family is None or entry.get("facts") == digest(family):
+        return names
+    # Las respuestas anteriores a la huella siguen valiendo si las opciones son las mismas.
+    return names if "facts" not in entry and names.keys() == family["options"].keys() else {}
 
 
 def pending_names(info, folder, reports, products):
@@ -82,7 +84,8 @@ def pending_names(info, folder, reports, products):
     for report in reports:
         key, brand = report["key"], normalize(report["brand"])
         slugs = {owners[(brand, ref)] for ref in report["variants"] if (brand, ref) in owners}
-        if not slugs or report.get("kind") == "single":
+        if not slugs or report.get("kind") == "single" or any(
+                len(options) > MAX_OPTIONS for options in report["variants"].values()):
             continue
         if any(products.get(slug, {}).get("Status") in REVIEWED for slug in slugs):
             closed.add(key)

@@ -51,7 +51,7 @@ class ExportTests(unittest.TestCase):
         result = self.result()
         self.assertEqual(business_records(Path(result["csv"])), rows)
         self.assertEqual(self.path.read_bytes(), before)
-        folder = Path(result["csv"]).parent
+        folder = Path(result["csv"]).parent / "datos"
         self.assertEqual((folder / "original.csv").read_bytes(), before)
         self.assertEqual(len(json.loads((folder / "cambios.json").read_text(encoding="utf-8"))), 4)
 
@@ -83,7 +83,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(rows[0]["Action"], "Re-Create")
         self.assertEqual([r["Option 1 Value"] for r in rows[1:]], ["Color-001", "Color-002", "Color-003"])
         self.assertEqual({r["Action"] for r in rows[1:]}, {"New Product"})
-        folder = Path(result["csv"]).parent
+        folder = Path(result["csv"]).parent / "datos"
         changes = json.loads((folder / "cambios.json").read_text(encoding="utf-8"))
         self.assertEqual(changes[1]["before"]["Option 1 Value"], "Old-001")
         before = Path(result["csv"]).read_bytes()
@@ -119,10 +119,10 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(len(rows), 4)
         active = [r for r in rows if r["Action"] != "Delete"]
         self.assertEqual({r["Slug"] for r in active}, {"first"})
-        self.assertEqual([r["SKU"] for r in active], ["", "APL000001-V1", "0002"])
+        self.assertEqual([r["SKU"] for r in active], ["", "APL000001-V1", "APL000001-V2"])
         self.assertEqual([r for r in rows if r["Action"] == "Delete"], [{**original[1], "Action": "Delete"}])
         self.assertEqual(rows[0]["Action"], "Re-Create")
-        changes = json.loads((Path(result["csv"]).parent / "cambios.json").read_text(encoding="utf-8"))
+        changes = json.loads((Path(result["csv"]).parent / "datos" / "cambios.json").read_text(encoding="utf-8"))
         self.assertEqual({c["source_index"] for c in changes if c["source_index"] is not None}, {0, 1})
 
     def test_unknown_columns_are_preserved_and_require_roles_for_transform(self):

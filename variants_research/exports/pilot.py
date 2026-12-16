@@ -7,6 +7,7 @@ from ..catalog import digest
 from ..research.local import NOT_FOUND, LocalReviewer
 from ..storage import atomic_json, read_json
 from ..telemetry import Run, count
+from .assistance import enqueue
 from .evidence import evidence_reports
 from .inventory import pilot_candidates
 from .proposal import reconcile, save_metrics
@@ -43,7 +44,7 @@ def prepare_pilot(path, root, *, size=12, slugs=None, mapping=None):
         raise ValueError("La muestra debe pertenecer a una sola marca; indique su selección exacta")
     selection = [g["slug"] for g in selected]
     manifest = {"version": 1, "mode": "technical", "source": info["source"],
-                "source_sha256": info["sha256"], "scope": folder.name,
+                "source_sha256": info["sha256"], "scope": folder.parent.name,
                 "brand": next(iter(brands)), "size": size, "slugs": selection,
                 "selection_sha256": digest(selection), "kinds": dict(Counter(g["kind"] for g in selected)),
                 "existing_references": sum(len(g["references"]) for g in selected),
@@ -66,7 +67,7 @@ def load_pilot(path, root, manifest_path, mapping=None):
     manifest = read_json(manifest_path)
     selection = manifest.get("slugs")
     if (manifest.get("mode") != "technical" or manifest.get("source_sha256") != info["sha256"]
-            or manifest.get("scope") != folder.name or manifest.get("source") != info["source"]
+            or manifest.get("scope") != folder.parent.name or manifest.get("source") != info["source"]
             or not isinstance(selection, list) or not 10 <= len(selection) <= 20
             or not all(isinstance(s, str) for s in selection) or len(set(selection)) != len(selection)
             or manifest.get("size") != len(selection) or manifest.get("selection_sha256") != digest(selection)
@@ -93,7 +94,7 @@ def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None, assist=F
                 continue
             journal[slug] = {"state": "started", "updated_at": datetime.now(UTC).isoformat()}
             atomic_json(journal_path, journal)
-            result = workflow(path, root, slug=slug, investigate=True, mapping=mapping, engine=engine, assist=assist)
+            result = workflow(path, root, slug=slug, investigate=True, mapping=mapping, engine=engine)
             # Si el sitio oficial no tiene la referencia, la IA tampoco la demostraría.
             helps = any(item["outcome"] != NOT_FOUND for item in result.get("needs_ai", []))
             journal[slug] = {"state": NEEDS_AI if helps else result["status"],
@@ -102,6 +103,8 @@ def _run_pilot(path, root, manifest_path, *, mapping=None, engine=None, assist=F
     finally:
         # Reconstruir siempre con toda la muestra: no perder propuestas de productos anteriores.
         combined = reconcile(frame, info, folder, evidence_reports(root), target_slugs=selection)
+    if assist:
+        combined["assistance"] = enqueue(frame, info, folder, evidence_reports(root), root)
     ledger = read_json(folder / "status.json")
     states = [ledger["products"][slug]["Status"] for slug in selection]
     combined["pilot"] = {"manifest": str(Path(manifest_path)), "size": len(selection),
